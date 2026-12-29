@@ -10,7 +10,7 @@ const MAX_LAYER_STATES = 2000;
 const MAX_LAYER_STATES_DRIVE = 100;
 // Stamps a partial round must gain to be worth the whole time or distance budget.
 const BUDGET_WEIGHT = 3;
-// Share of its value a suggestion loses when all its stamps are already on offer.
+// Share of its value a stamp loses when it is already on offer in another suggestion.
 const OVERLAP_PENALTY = 0.5;
 
 // Seconds a round may take longer to spare a stop without use: a point it already passed or
@@ -20,19 +20,23 @@ const costOf = (round) => round.duration + (round.uselessStops ?? 0) * USELESS_S
 const compareWays = (a, b) => costOf(a) - costOf(b) || (a.uselessStops ?? 0) - (b.uselessStops ?? 0) ||
   a.distance - b.distance;
 
-// A suggestion should fill the walking time the user asked for. Routes below
-// this share of the budget only appear when no route reaches it.
+// Seconds a farther start must save to be worth it for the same stamps.
+const NOTICEABLE_GAIN = 10 * 60;
+// A round whose stamps another suggestion collects as well must be this much shorter.
+const MAX_SHORTER_SHARE = 0.75;
+// Rounds below this share of the time must be among the first picks, because they bring the
+// most new stamps or the list is short. They are not worth a paid request for a drive.
+const MIN_TIME_SHARE = 0.5;
+const FEW_SUGGESTIONS = 3;
+// The nearest starts use the time when one of their rounds takes this share of it.
+// Otherwise more and farther starts are tried.
 const MIN_BUDGET_SHARE = 0.85;
-// For a short walk (the app's shortest hiking style) few rounds reach that share.
-// Shorter ones then follow until this many suggestions are on offer.
-const SHORT_WALK = 60 * 60;
-const SHORT_WALK_SUGGESTIONS = 3;
-// They still use at least half the time, as relaxation at most doubles it.
-const MIN_SHORTER_SHARE = 0.5;
-// A farther start must gain at least this much time to be worth the trip.
+// With unused time a farther round is also worth it for this much more of it.
 const MIN_WIDER_GAIN_SHARE = 0.1;
-// Suggestions from farther starts that only gain stamps; the others stay nearby.
-const MAX_STAMP_GAIN_ROUNDS = 2;
+// Suggestions from farther starts. Most stay nearby if a round there uses the time,
+// otherwise at least one does.
+const MAX_FARTHER_ROUNDS = 2;
+const MAX_FARTHER_ROUNDS_UNUSED_TIME = 4;
 
 // Relaxation ladder for `ensureResult` requests. Farther starts come before
 // longer durations and the start distance has no upper bound (decided
@@ -44,12 +48,6 @@ const MAX_RELAXED_DISTANCE = 200000;
 const START_PARKING_LIMIT = 5;
 const MORE_PARKING_LIMIT = 10;
 const FARTHER_PARKING_LIMIT = 20;
-// Farther starts tried when the nearest rounds leave the time budget unused. The
-// first stage also runs for used budgets, but then only counts with more new stamps.
-const WIDER_STARTS = [
-  { stage: 1, reasons: ['moreParking'], parkingLimit: MORE_PARKING_LIMIT },
-  { stage: 3, reasons: ['moreParking', 'fartherStart'], parkingLimit: FARTHER_PARKING_LIMIT },
-];
 
 function compareRoutes(a, b) {
   return (
@@ -60,102 +58,61 @@ function compareRoutes(a, b) {
   );
 }
 
-// Without a round that fills the budget, the stamps that can take longest come first.
-function compareShortRoutes(a, b) {
-  return reachOf(b).duration - reachOf(a).duration || compareRoutes(a, b);
-}
+// A round is known by the stamps it collects. Others on the way are plain waypoints.
+const collected = (route) => route.collectedIds ?? route.stampIds;
+const setKey = (route) => collected(route).slice().sort().join(';');
 
-// Time and distance the stamps of a round can take. Every round takes the shortest way,
-// so one that only a detour stretched to the budget still counts as filling it. Otherwise
-// it would give way to rounds with fewer stamps, farther starts or longer durations.
-// `reach` covers the ways with the same open drives, `otherReach` other rounds over these stamps.
-const NO_REACH = { duration: 0, distance: 0 };
-const farthest = (a, b) => ({
-  duration: Math.max(a.duration, b.duration), distance: Math.max(a.distance, b.distance),
-});
-const reachOf = (route) => farthest(route.reach ?? route, route.otherReach ?? NO_REACH);
-
-// The shortest round per set of stamps, whatever its start or drives. `origin` leads back
-// to the given round. Estimates with an open drive are mostly far too long, so the
-// others only add to the reach with known times.
+// One round per set of stamps: from the nearest start that is not noticeably slower than the
+// fastest one, and from there on the shortest way. Routes come nearest start first.
 function shortestRounds(routes) {
+  const keys = routes.map(setKey);
+  const fastest = new Map();
+  routes.forEach((route, i) => fastest.set(keys[i], Math.min(route.duration, fastest.get(keys[i]) ?? Infinity)));
   const best = new Map();
-  for (const route of routes) {
-    const key = setKey(route);
-    const known = best.get(key);
-    if (!known) best.set(key, route);
-    else {
-      const [short, long] = (compareWays(known, route) ||
-        known.id.localeCompare(route.id)) > 0 ? [route, known] : [known, route];
-      const reach = long.openDrives ? long.otherReach ?? NO_REACH : reachOf(long);
-      best.set(key, { ...short, origin: short.origin ?? short,
-        otherReach: farthest(short.otherReach ?? NO_REACH, reach) });
-    }
-  }
+  routes.forEach((route, i) => {
+    if (route.duration > fastest.get(keys[i]) + NOTICEABLE_GAIN) return;
+    const known = best.get(keys[i]);
+    if (!known || (known.spot === route.spot && compareWays(route, known) < 0)) best.set(keys[i], route);
+  });
   return [...best.values()];
 }
-const setKey = (route) => route.stampIds.slice().sort().join(';');
 
 // Whoever walks the full distance uses the budget too, however long it takes.
-function fillsBudget(route, maxDuration = 0, maxDistance = Infinity) {
-  const { duration, distance } = reachOf(route);
-  return duration >= maxDuration * MIN_BUDGET_SHARE || distance >= maxDistance * MIN_BUDGET_SHARE;
-}
+const fillsBudget = ({ duration, distance }, maxDuration, maxDistance) =>
+  duration >= maxDuration * MIN_BUDGET_SHARE || distance >= maxDistance * MIN_BUDGET_SHARE;
 
-// The best round comes first. Every further one is valued lower the more of its
-// stamps are already on offer, so the suggestions are real alternatives instead
-// of five variants of one round. `shown` holds rounds that are already on offer.
-function selectRoutes(routes, { maxDuration, maxDistance, limit = 5, shown = [] } = {}) {
-  const rounds = shortestRounds(routes);
-  const filling = rounds.filter((route) => fillsBudget(route, maxDuration, maxDistance));
-  const seen = new Set(shown.map(setKey));
-  const open = (filling.length ? filling : rounds)
-    .sort(filling.length ? compareRoutes : compareShortRoutes)
-    .filter((route) => !seen.has(setKey(route)));
-  const offered = new Set(shown.flatMap((route) => route.stampIds));
+// Picks the rounds with the most stamps, each stamp counting less once it is on offer, so
+// the suggestions are real alternatives. A round without any other stamp than a suggestion
+// must be much shorter, and very short rounds only count among the first picks. The list
+// then starts with the most stamps, and the longest round for the same number.
+function selectRoutes(routes, { maxDuration = 0, limit = 5, isWorthIt = () => true,
+  isFarther = () => false, maxFarther = limit } = {}) {
+  const open = shortestRounds(routes).filter(isWorthIt).sort(compareRoutes);
+  const offered = new Set();
   const selected = [];
-  while (open.length && selected.length < limit) {
-    let best = 0;
-    // Too short rounds stay ordered by length; stamps do not decide there.
-    if (offered.size && filling.length) {
-      let bestValue = -1;
-      for (let i = 0; i < open.length; i++) {
-        const { stampIds, matchingStampCount } = open[i];
-        if (matchingStampCount <= bestValue) break;
-        let known = 0;
-        for (const id of stampIds) if (offered.has(id)) known++;
-        const value = matchingStampCount * (1 - (OVERLAP_PENALTY * known) / (stampIds.length || 1));
-        if (value > bestValue) {
-          bestValue = value;
-          best = i;
-        }
-      }
+  let farther = 0;
+  while (selected.length < limit) {
+    let best = null;
+    let bestValue = 0;
+    for (const route of open) {
+      const ids = collected(route);
+      if (ids.length <= bestValue || selected.includes(route) || (farther >= maxFarther && isFarther(route))
+        || (selected.length >= (route.openDrives ? 1 : FEW_SUGGESTIONS)
+          && route.duration < maxDuration * MIN_TIME_SHARE)) continue;
+      const known = ids.filter((id) => offered.has(id)).length;
+      const value = ids.length - OVERLAP_PENALTY * known;
+      if (value <= bestValue) continue;
+      if (known === ids.length && selected.some((other) => route.duration > other.duration * MAX_SHORTER_SHARE
+        && ids.every((id) => collected(other).includes(id)))) continue;
+      best = route;
+      bestValue = value;
     }
-    const [route] = open.splice(best, 1);
-    selected.push(route);
-    for (const id of route.stampIds) offered.add(id);
+    if (!best) break;
+    selected.push(best);
+    if (isFarther(best)) farther += 1;
+    for (const id of collected(best)) offered.add(id);
   }
-  return selected;
-}
-
-// Adds shorter rounds with other stamps behind too few suggestions for a short walk.
-// Rounds with an open drive are left out: they are not worth a paid request.
-function addShorterRounds(selected, routes, { maxDuration, maxDistance }) {
-  const missing = SHORT_WALK_SUGGESTIONS - selected.length;
-  if (maxDuration > SHORT_WALK || !selected.length || missing <= 0) return selected;
-  const offered = new Set(selected.flatMap((route) => route.stampIds));
-  const shorter = shortestRounds(routes.filter((route) => !route.openDrives))
-    .filter((route) => !fillsBudget(route, maxDuration, maxDistance)
-      && reachOf(route).duration >= maxDuration * MIN_SHORTER_SHARE)
-    .sort(compareShortRoutes);
-  const added = [];
-  for (const route of shorter) {
-    if (added.length === missing) break;
-    if (route.stampIds.every((id) => offered.has(id))) continue;
-    added.push(route);
-    for (const id of route.stampIds) offered.add(id);
-  }
-  return [...selected, ...added];
+  return selected.sort(compareRoutes);
 }
 
 // Prepares graph and stampings once; the returned search runs for any number of
@@ -173,38 +130,33 @@ function createRouteSearch(edges, stampings, groupUserIds, currentUserId, regula
   const graph = buildGraph(edges, regularKeys);
   const visitorsByStamp = graph.stampKeys.map(visitors);
 
+  const describe = ({ stamps, ...route }) => ({
+    ...route,
+    newStampCountForUser: route.stampIds.filter((id) => !stampedBy.get(id)?.has(currentUserId)).length,
+    groupSize: groupUserIds.length,
+    AverageGroupStampings: Math.round(
+      (stamps.reduce((sum, stamp) => sum + visitorsByStamp[stamp], 0) / groupUserIds.length) * 100
+    ) / 100,
+  });
+
   return function search(params) {
     const matching = visitorsByStamp.map((count) =>
       params.groupMode === 'missing_all' ? count === 0 : count < groupUserIds.length);
     const { rounds, searchLimited } = searchRounds(graph, matching, params);
-    const describe = (round) => {
-      const { stamps, origin, ...route } = round;
-      return {
-        ...route,
-        newStampCountForUser: route.stampIds.filter((id) => !stampedBy.get(id)?.has(currentUserId)).length,
-        groupSize: groupUserIds.length,
-        AverageGroupStampings: Math.round(
-          (stamps.reduce((sum, stamp) => sum + visitorsByStamp[stamp], 0) / groupUserIds.length) * 100
-        ) / 100,
-      };
-    };
-    const target = {
-      maxDuration: params.targetDuration ?? params.maxDuration,
-      maxDistance: params.targetDistance ?? params.maxDistance,
-    };
-    const suggest = (pool) => addShorterRounds(selectRoutes(pool, target), pool, target);
-    const results = suggest(rounds);
-    // Rounds without an open drive stay available in case a direct drive fails.
-    const ready = params.allowDriveInRoute
-      ? suggest(rounds.filter((round) => !round.openDrives))
-      : [];
-    const added = ready.filter((route) => !results.some(({ id }) => id === route.id));
-    return { results: [...results, ...added].map(describe), searchLimited };
+    // All rounds are returned, because only the comparison with other starts shows the best
+    // ones. Those with an open drive cost a paid request, so only the strongest count.
+    const strongest = params.allowDriveInRoute
+      ? selectRoutes(rounds, { maxDuration: params.targetDuration ?? params.maxDuration }) : [];
+    const results = rounds.filter((round) => !round.openDrives || strongest.includes(round));
+    return { results: results.map(describe), searchLimited };
   };
 }
 
+// The suggestions for a single start.
 function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regularKeys) {
-  return createRouteSearch(edges, stampings, groupUserIds, currentUserId, regularKeys)(params);
+  const { results, searchLimited } =
+    createRouteSearch(edges, stampings, groupUserIds, currentUserId, regularKeys)(params);
+  return { results: selectRoutes(results, { maxDuration: params.maxDuration }), searchLimited };
 }
 
 // Points, stamps and edges as numbers, so the search needs no string lookups.
@@ -295,6 +247,9 @@ const joinHashes = (a, b) => (a & (HASH_RANGE - 1)) * HASH_RANGE + (b & (HASH_RA
 // rounds with the most stamps for the budget they need including the way back,
 // so long budgets are used across the whole area instead of along the first
 // few branches.
+//
+// Only stamps somebody still needs count as collected: the others would only fill the time
+// with way. Relaxation stage 5 collects all of them.
 function searchRounds(graph, matching, params) {
   const { outgoing } = graph;
   const start = graph.points.get(params.startId);
@@ -330,7 +285,7 @@ function searchRounds(graph, matching, params) {
         const distance = state.distance + (step.drive ? 0 : step.distance);
         const neededDistance = distance + way.distance[step.to];
         if (neededDistance > maxDistance || legs + way.steps[step.to] > maxDepth) continue;
-        let isNew = step.stamp >= 0;
+        let isNew = step.stamp >= 0 && (params.ignoreStampFilter || matching[step.stamp]);
         let useless = false;
         let revisited = false;
         for (let past = state; past; past = past.parent) {
@@ -372,7 +327,7 @@ function searchRounds(graph, matching, params) {
       layer = strongestStates(next, layerLimit);
     } else layer = next;
   }
-  return { rounds: describeRounds(closed, graph, params), searchLimited };
+  return { rounds: describeRounds(closed, graph, matching, params), searchLimited };
 }
 
 function strongestStates(states, limit) {
@@ -408,26 +363,22 @@ function revisitsParking(state, step) {
 // One round per set of stamps: the shortest one, so repeated stops and other parking
 // spots only remain where avoiding them takes longer. With car legs the shortest one
 // without an open drive is kept as well, in case a direct drive fails.
-function describeRounds(closed, graph, params) {
+function describeRounds(closed, graph, matching, params) {
   const { stampKeys } = graph;
   const { allowDriveInRoute } = params;
   const best = new Map();
-  // Direct drives change the time of all rounds with the same open drives, so each of these
-  // groups has its own reach.
-  const keep = (key, state, drives = '') => {
-    if (!best.has(key)) best.set(key, { state, drives, reaches: new Map() });
+  const keep = (key, state) => {
     const known = best.get(key);
-    known.reaches.set(drives, farthest(known.reaches.get(drives) ?? NO_REACH, state));
-    if (compareWays(state, known.state) < 0) Object.assign(known, { state, drives });
+    if (!known || compareWays(state, known) < 0) best.set(key, state);
   };
   const open = new Set();
   if (allowDriveInRoute) {
     for (const { state, openDrives } of shortestChains(closed)) {
       if (openDrives) open.add(state);
-      keep(joinHashes(state.hashA ^ mix(openDrives ? 1 : 0, 5), state.hashB), state, openDrives);
+      keep(joinHashes(state.hashA ^ mix(openDrives ? 1 : 0, 5), state.hashB), state);
     }
   } else for (const state of closed) keep(joinHashes(state.hashA, state.hashB), state);
-  const describe = ({ state, drives, reaches }) => {
+  const describe = (state) => {
     const steps = [];
     for (let past = state; past.step; past = past.parent) steps.push(past.step);
     const { path, ...measures } = skipUselessStops(steps.reverse(), state, graph, params);
@@ -437,15 +388,16 @@ function describeRounds(closed, graph, params) {
       id: path.map((step) => step.id).join(';'),
       stampIds: stamps.map((stamp) => stampKeys[stamp]),
       stamps,
-      stampCount: state.stampCount,
+      collectedIds: stamps.filter((stamp) => params.ignoreStampFilter || matching[stamp])
+        .map((stamp) => stampKeys[stamp]),
+      stampCount: stamps.length,
       matchingStampCount: state.matchCount,
       ...measures,
-      reach: reaches.get(drives),
       path: path.map((step) => step.edge),
     };
   };
-  return [...best.values()].map((round) =>
-    allowDriveInRoute ? mergeDriveChain(describe(round), open.has(round.state)) : describe(round));
+  return [...best.values()].map((state) =>
+    allowDriveInRoute ? mergeDriveChain(describe(state), open.has(state)) : describe(state));
 }
 
 // The bounded search can miss a direct way past a useless stop, so take it here.
@@ -558,74 +510,60 @@ async function planRounds(params, parking, search, { guest, directDrive = async 
     const found = [];
     let searched = 0;
     const searchUpTo = async (limit) => {
-      for (const spot of parking.slice(searched, limit)) {
-        const result = await search({ ...params, ...attempt, targetDuration, targetDistance: params.maxDistance }, spot);
-        found.push(...result.results);
+      for (const [index, start] of parking.slice(searched, limit).entries()) {
+        const result = await search({ ...params, ...attempt, targetDuration }, start);
+        const spot = searched + index;
+        for (const route of result.results) found.push({ ...route, spot });
         searchLimited ||= result.searchLimited;
       }
-      searched = limit;
+      searched = Math.max(searched, limit);
     };
     // Open rounds become final rounds, or null when a drive is missing or too long.
-    const finished = new Map();
     const finish = async (route) => {
       const path = await Promise.all(route.path.map((leg) => (leg.open ? getDrive(leg) : leg)));
       const duration = path.every(Boolean) ? sumDuration(path) : Infinity;
-      finished.set(route.origin ?? route, duration > (attempt.maxDuration ?? params.maxDuration)
+      found[found.indexOf(route)] = duration > (attempt.maxDuration ?? params.maxDuration)
         ? null
-        : { ...route, id: path.map((leg) => leg.ID).join(';'), path, duration, openDrives: false,
-          reach: { ...route.reach, duration: route.reach.duration + duration - route.duration } });
+        : { ...route, id: path.map((leg) => leg.ID).join(';'), path, duration, openDrives: false };
     };
     // Real durations change the ranking, so select again until no round is open.
-    const select = async (pool, limit, { worth = () => true, shown } = {}) => {
+    const select = async (options) => {
       for (;;) {
-        // The shortest rounds first, or a longer one could pass `worth` in their place.
-        const routes = shortestRounds(pool
-          .map((route) => (finished.has(route) ? finished.get(route) : route))
-          .filter(Boolean)).filter(worth);
-        const selected = selectRoutes(routes,
-          { maxDuration: targetDuration, maxDistance: params.maxDistance, limit, shown });
+        const selected = selectRoutes(found.filter(Boolean), { maxDuration: targetDuration, ...options });
         const open = selected.filter((route) => route.openDrives);
         if (!open.length) return selected;
         await Promise.all(open.map(finish));
       }
     };
-    await searchUpTo(attempt.parkingLimit ?? START_PARKING_LIMIT);
-    const nearby = found.slice();
-    // The best round alone decides about farther starts; the others follow at the end.
-    let [best] = await select(nearby, 1);
-    if (!best) continue;
-    let selectFarther = async () => [];
-    let used = attempt;
-    for (const wider of WIDER_STARTS) {
-      if (attempt.ignoreStampFilter || searched >= wider.parkingLimit) continue;
-      const nearest = best;
-      const fills = (route) => fillsBudget(route, targetDuration, params.maxDistance);
-      const filled = fills(nearest);
-      if (filled && wider.stage > 1) break;
-      await searchUpTo(wider.parkingLimit);
-      // Another start is no gain for stamps that a round nearby collects as well.
-      const near = new Set(nearby.map((route) => (finished.has(route) ? finished.get(route) : route))
-        .filter((route) => route && !route.openDrives).map(setKey));
-      const worth = (route) => !near.has(setKey(route)) && (filled
-        ? fills(route) && route.matchingStampCount > nearest.matchingStampCount
-        : reachOf(route).duration >= reachOf(nearest).duration + targetDuration * MIN_WIDER_GAIN_SHARE);
-      const pool = found.slice();
-      const [farther] = await select(pool, 1, { worth });
-      if (!farther) continue;
-      best = farther;
-      selectFarther = () => select(pool, filled ? MAX_STAMP_GAIN_ROUNDS : 4, { worth });
-      used = {
-        ...attempt,
-        stage: Math.max(attempt.stage ?? 0, wider.stage),
-        reasons: [...new Set([...wider.reasons, ...(attempt.reasons ?? [])])],
-      };
+    const nearLimit = attempt.parkingLimit ?? START_PARKING_LIMIT;
+    const isFarther = (route) => route.spot >= nearLimit;
+    await searchUpTo(nearLimit);
+    // The best round nearby decides what a farther start has to offer.
+    const [nearest] = await select({ limit: 1 });
+    if (!nearest) continue;
+    const fills = (route) => route && !route.openDrives && fillsBudget(route, targetDuration, params.maxDistance);
+    const filled = found.some(fills);
+    const nearby = new Set(found.filter(Boolean).map(setKey));
+    // For stamps that are in reach nearby, `shortestRounds` only lets much shorter ways through.
+    const isWorthIt = (route) => !isFarther(route) || nearby.has(setKey(route))
+      || route.matchingStampCount > nearest.matchingStampCount
+      || (!filled && route.matchingStampCount === nearest.matchingStampCount
+        && route.duration >= nearest.duration + targetDuration * MIN_WIDER_GAIN_SHARE);
+    if (!attempt.ignoreStampFilter) {
+      await searchUpTo(MORE_PARKING_LIMIT);
+      if (!found.some((route) => fills(route) && isWorthIt(route))) await searchUpTo(FARTHER_PARKING_LIMIT);
     }
-    // The best round nearby always stays available after the longer ones.
-    const farther = await selectFarther();
-    const suggested = [...farther, ...await select(nearby, 5 - farther.length, { shown: farther })];
-    const candidates = addShorterRounds(suggested, nearby.map((route) => finished.get(route) ?? route),
-      { maxDuration: targetDuration, maxDistance: params.maxDistance });
-    return { candidates, attempt: used, searchLimited };
+    const candidates = await select({ isWorthIt, isFarther,
+      maxFarther: filled ? MAX_FARTHER_ROUNDS : MAX_FARTHER_ROUNDS_UNUSED_TIME });
+    const farthest = Math.max(...candidates.map((route) => route.spot));
+    if (farthest < nearLimit) return { candidates, attempt, searchLimited };
+    const wider = farthest < MORE_PARKING_LIMIT ? { stage: 1, reasons: ['moreParking'] }
+      : { stage: 3, reasons: ['moreParking', 'fartherStart'] };
+    return { candidates, searchLimited, attempt: {
+      ...attempt,
+      stage: Math.max(attempt.stage ?? 0, wider.stage),
+      reasons: [...new Set([...wider.reasons, ...(attempt.reasons ?? [])])],
+    } };
   }
   return { candidates: [], attempt: {}, searchLimited };
 }
@@ -728,7 +666,7 @@ function validateParameters(data) {
 }
 
 function toTourResult(route, geometryById) {
-  const { stampIds, openDrives, reach, otherReach, origin, uselessStops, ...result } = route;
+  const { stampIds, collectedIds, spot, openDrives, uselessStops, ...result } = route;
   return {
     ...result,
     idListTravelTimes: route.id,
@@ -752,4 +690,9 @@ module.exports = {
   createRouteSearch,
   findRoutes,
   planRounds,
-  FARTHER_PARKING_LIMIT, selectRoutes, validateParameters, toTourResult, relaxationStages, MIN_BUDGET_SHARE };
+  FARTHER_PARKING_LIMIT,
+  selectRoutes,
+  validateParameters,
+  toTourResult,
+  relaxationStages,
+};

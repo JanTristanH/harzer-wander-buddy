@@ -51,3 +51,17 @@ Vor der Merge-Freigabe auf einem funktionierenden eigenen Development Client ode
 388 App-Tests in 71 Suites und 58 Backend-Tests erfolgreich; TypeScript und gezieltes ESLint ohne Fehler. Ein neuer Reader-Test sichert den Export-Einstieg ohne Schreibrechte ab. Native Gesten-/Sichtprüfung bleibt offen. Keine Premium-Berechtigung oder Zahlung implementiert; die Founder-Strategie beschreibt dies weiterhin als separate Umsetzung.
 
 Vollständiger Basic-Webexport aller Routen erfolgreich.
+
+## Regeln für Vorschläge (Dezember 2026)
+
+Maßstab für die Auswahl in `srv/tour-automation.js`. `benchmark/route-rules.js` prüft sie unabhängig von der Suche mit exakt berechneten kürzesten Wegen; `benchmark/route-quality.js` zählt Verstöße, `test/tour-automation-quality.test.js` sichert sie in der CI ab.
+
+1. **Neue Stempel zählen.** Eine Runde ist durch die Stempel bestimmt, die noch jemandem fehlen. Schon gesammelte sind nur Wegpunkte und rechtfertigen keinen längeren Weg.
+2. **Kürzester Weg:** kein vermeidbarer doppelter Halt, kein unnötiger Parkplatz zu Fuß, keine unnötig lange Reihenfolge.
+3. **Startplatz:** Für dieselben neuen Stempel gewinnt der nächste Startplatz, außer ein anderer spart mehr als zehn Minuten. Sonst muss ein entfernterer Start mehr neue Stempel bringen oder ungenutzte Zeit füllen.
+4. **Echte Alternativen:** Steckt eine Runde ganz in einer anderen, erscheint sie nur, wenn sie mindestens ein Viertel kürzer ist.
+5. **Nichts auslassen:** Passt ein weiterer neuer Stempel mit höchstens fünf Minuten Mehrweg in die Zeit, gehört er dazu.
+6. **Reihenfolge:** meiste neue Stempel zuerst, bei gleicher Zahl die längere Runde.
+7. **Zeit:** Runden unter der halben Wunschzeit kommen nur unter die ersten drei gewählten: weil sie mehr neue Stempel bringen als längere oder weil es kaum Alternativen gibt. Mehr neue Stempel zählen mehr als ausgefüllte Zeit.
+
+Die Suche ist begrenzt. Einzelne Verstöße gegen 2, 3 und 5 bleiben daher vor allem bei langen Runden möglich.
