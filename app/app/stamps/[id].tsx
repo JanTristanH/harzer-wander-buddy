@@ -1851,6 +1851,8 @@ function StampDetailContent() {
       showLeaveDialog(
         () => {
           if (options?.leavesScreen) {
+            // A page below may still keep this one open. The guard then works again for the next note.
+            setNoteDraft(persistedNote);
             disableLeaveGuard();
           }
           action();
@@ -1870,7 +1872,7 @@ function StampDetailContent() {
         }
       );
     },
-    [disableLeaveGuard, handleSaveNote, hasUnsavedChanges, isSavingNote, showLeaveDialog]
+    [disableLeaveGuard, handleSaveNote, hasUnsavedChanges, isSavingNote, persistedNote, showLeaveDialog]
   );
 
   const handleBack = useCallback(() => {

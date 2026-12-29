@@ -85,6 +85,21 @@ it('asks once about unsaved changes further down and then opens the tab', async 
   expect(stack()).toEqual(['(tabs)']);
 });
 
+it('closes nothing behind a dialog that the user cancels, also after a link', async () => {
+  hasUnsavedChanges = true;
+  await renderRouter(routes, { initialUrl: '/tours/1' });
+  await push('/stamps/1');
+  await open({ pathname: '/(tabs)/map', params: { stampId: '1' } });
+  // Cancelled: the page stays in front, and going back never leads from the tabs to a page.
+  expect(confirmLeave).toBeTruthy();
+  expect(stack()).toEqual(['(tabs)', 'tours/[id]', 'stamps/[id]']);
+
+  await open({ pathname: '/(tabs)/map', params: { stampId: '2' } });
+  await act(async () => confirmLeave!());
+  expect(screen.getByText('Karte 2')).toBeTruthy();
+  expect(stack()).toEqual(['(tabs)']);
+});
+
 it('keeps the page in the history of the browser unless the tab replaces it', async () => {
   Platform.OS = 'web';
   await renderRouter(routes, { initialUrl: '/' });

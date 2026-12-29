@@ -1,8 +1,7 @@
 import { useNavigation, useRouter, type Href } from 'expo-router';
+import { CommonActions } from 'expo-router/react-navigation';
 import { useCallback } from 'react';
 import { Platform } from 'react-native';
-
-import { resetTo } from '@/lib/reset-navigation';
 
 /**
  * Opens a tab from a page above the tabs. The tabs are the bottom of the stack: the app returns to them and
@@ -16,12 +15,16 @@ export function useOpenTab() {
     if (Platform.OS === 'web') {
       if (replace) router.replace(href);
       else router.push(href);
-    } else if (navigation.getState()?.routes.some((route) => route.name === '(tabs)')) {
-      // One step, so a page with unsaved changes can hold all of it back.
-      router.dismissTo(href);
-    } else {
-      // Opened by a link, without tabs underneath.
-      resetTo(router, href);
+      return;
     }
+    const state = navigation.getState();
+    if (state && !state.routes.some((route) => route.name === '(tabs)')) {
+      // A link opened the page without tabs. Adding them underneath removes nothing, so no page objects.
+      navigation.dispatch(CommonActions.reset({
+        ...state, index: state.index + 1, routes: [{ name: '(tabs)' }, ...state.routes],
+      } as typeof state));
+    }
+    // One step, so a page with unsaved changes can hold all of it back.
+    router.dismissTo(href);
   }, [navigation, router]);
 }
