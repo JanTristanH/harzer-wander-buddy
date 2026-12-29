@@ -11,7 +11,7 @@ const STRIP_SCRIPT = `set -euo pipefail
 if [[ "\${DEPLOYMENT_POSTPROCESSING:-NO}" != "YES" || ! -d "\${PODS_XCFRAMEWORKS_BUILD_DIR:-}" ]]; then
   exit 0
 fi
-vendor_dsyms="$(find "$PODS_ROOT" "$PODS_XCFRAMEWORKS_BUILD_DIR" -type d -name '*.framework.dSYM' -prune)"
+vendor_dsyms="$(find "$PODS_XCFRAMEWORKS_BUILD_DIR" -type d -name '*.framework.dSYM' -prune)"
 find "$PODS_XCFRAMEWORKS_BUILD_DIR" -type d -name '*.framework' -prune -print0 | while IFS= read -r -d '' framework; do
   name="$(basename "$framework" .framework)"
   binary="$framework/$name"
