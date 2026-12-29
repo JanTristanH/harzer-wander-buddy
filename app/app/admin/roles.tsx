@@ -53,7 +53,7 @@ function ProfileSearch() {
   return (
     <>
       <Text style={{ color: colors.ink('#000000') }}>Suche eine Person und wähle ihr Profil aus, um Adminrechte zu vergeben oder zu entziehen.</Text>
-      <TextInput placeholderTextColor={colors.placeholder} style={styles.input} placeholder="Name oder E-Mail-Adresse" accessibilityLabel="Name oder E-Mail-Adresse"
+      <TextInput placeholderTextColor={colors.buddy.placeholder} style={styles.input} placeholder="Name oder E-Mail-Adresse" accessibilityLabel="Name oder E-Mail-Adresse"
         autoCapitalize="none" autoCorrect={false} editable={!busy} maxLength={255} value={term}
         onChangeText={value => { setTerm(value); setResults(undefined); setFailed(false); setSelected(''); }}
         returnKeyType="search" onSubmitEditing={search} />

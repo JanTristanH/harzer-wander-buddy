@@ -703,7 +703,7 @@ export default function AdminStampEditorScreen() {
                   autoCorrect
                   onChangeText={setName}
                   placeholder="Name der Stempelstelle"
-                  placeholderTextColor={colors.ink('#6b7a6b')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.input}
                   value={name}
                 />
@@ -714,7 +714,7 @@ export default function AdminStampEditorScreen() {
                   multiline
                   onChangeText={setDescription}
                   placeholder="Kurze Beschreibung"
-                  placeholderTextColor={colors.ink('#6b7a6b')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={[styles.input, styles.textArea]}
                   textAlignVertical="top"
                   value={description}
@@ -762,7 +762,7 @@ export default function AdminStampEditorScreen() {
                   autoCorrect={false}
                   onChangeText={setNumberText}
                   placeholder="z. B. 147"
-                  placeholderTextColor={colors.ink('#6b7a6b')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.input}
                   value={numberText}
                 />
@@ -773,7 +773,7 @@ export default function AdminStampEditorScreen() {
                   autoCorrect={false}
                   onChangeText={setOrderByText}
                   placeholder="z. B. 0147"
-                  placeholderTextColor={colors.ink('#6b7a6b')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.input}
                   value={orderByText}
                 />
@@ -831,7 +831,7 @@ export default function AdminStampEditorScreen() {
                   autoCorrect={false}
                   onChangeText={setLocationSearchQuery}
                   placeholder="Ort oder Adresse suchen"
-                  placeholderTextColor={colors.ink('#6b7a6b')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.input}
                   value={locationSearchQuery}
                 />
@@ -868,7 +868,7 @@ export default function AdminStampEditorScreen() {
                       keyboardType="decimal-pad"
                       onChangeText={setLatitudeText}
                       placeholder="51.75440"
-                      placeholderTextColor={colors.ink('#6b7a6b')}
+                      placeholderTextColor={colors.app.textMuted}
                       style={styles.input}
                       value={latitudeText}
                     />
@@ -881,7 +881,7 @@ export default function AdminStampEditorScreen() {
                       keyboardType="decimal-pad"
                       onChangeText={setLongitudeText}
                       placeholder="10.61820"
-                      placeholderTextColor={colors.ink('#6b7a6b')}
+                      placeholderTextColor={colors.app.textMuted}
                       style={styles.input}
                       value={longitudeText}
                     />
@@ -942,7 +942,7 @@ const useStyles = themedStyles((colors) => ({
     fontFamily: 'serif',
   },
   subtitle: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -960,7 +960,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   fieldHint: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     marginBottom: 2,
@@ -992,7 +992,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   mapOverlayBody: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     textAlign: 'center',
@@ -1011,7 +1011,7 @@ const useStyles = themedStyles((colors) => ({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.inputLine('#d8d4cc'),
+    borderColor: colors.buddy.inputBorderStrong,
     backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1025,7 +1025,7 @@ const useStyles = themedStyles((colors) => ({
     lineHeight: 20,
   },
   dateClearLabel: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -1039,7 +1039,7 @@ const useStyles = themedStyles((colors) => ({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.inputLine('#d8d4cc'),
+    borderColor: colors.buddy.inputBorderStrong,
     backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1061,7 +1061,7 @@ const useStyles = themedStyles((colors) => ({
     gap: 6,
   },
   locationHint: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -1086,7 +1086,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '600',
   },
   locationResultMeta: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },

@@ -934,7 +934,7 @@ export default function OnboardingScreen() {
               <TextInput accessibilityLabel="Dein Anzeigename" autoCapitalize="words" maxLength={80}
                 editable={!busy && canEditProfile} onChangeText={(value) => { setProfileName(value); setProfileSaveError(null); }}
                 onSubmitEditing={() => { if (profileName.trim() && canEditProfile) void handleAdvance(); }} returnKeyType="next"
-                placeholder="Zum Beispiel Alex" placeholderTextColor={colors.ink('#8a968a')} style={styles.nameInput} value={profileName} />
+                placeholder="Zum Beispiel Alex" placeholderTextColor={colors.ink('#667260')} style={styles.nameInput} value={profileName} />
             </View> : null}
 
             {step === 'avatar' ? <>
@@ -1104,17 +1104,17 @@ const useStyles = themedStyles((colors) => ({
   previewImage: { width: '100%', height: '100%', borderRadius: 32 },
   flowTitle: { fontFamily: Fonts.serif, color: colors.ink('#21382b'), fontSize: 32, lineHeight: 39, textAlign: 'center' },
   flowCopy: { color: colors.ink('#4d604f'), fontSize: 15, lineHeight: 23, textAlign: 'center', marginBottom: 6 },
-  guidance: { color: colors.ink('#697361'), fontSize: 13, lineHeight: 20, textAlign: 'center' },
+  guidance: { color: colors.app.textMuted, fontSize: 13, lineHeight: 20, textAlign: 'center' },
   inputCard: { padding: 20, backgroundColor: colors.fill('#ffffffcc'), borderRadius: 24, gap: 16 },
   inputLabel: { color: colors.ink('#36503c'), fontSize: 13, fontWeight: '600' },
-  nameInput: { color: colors.ink('#21382b'), backgroundColor: colors.fill('#f4f6ed'), borderWidth: 1, borderColor: colors.line('#7f9373'), borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
-  inputHint: { color: colors.ink('#6c7666'), fontSize: 12, lineHeight: 18 },
+  nameInput: { color: colors.ink('#21382b'), backgroundColor: colors.fill('#f4f6ed'), borderWidth: 1, borderColor: colors.buddy.inputBorderStrong, borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
+  inputHint: { color: colors.app.textMuted, fontSize: 12, lineHeight: 18 },
   avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' },
   avatarOption: { width: '47%', borderWidth: 2, borderColor: colors.line('#e1e4d8'), borderRadius: 24, padding: 12, alignItems: 'center', gap: 8, backgroundColor: colors.fill('#ffffff99') },
   avatarOptionSelected: { borderColor: colors.line('#41664a'), backgroundColor: colors.fill('#e7edde') },
   choiceImage: { width: 82, height: 82, borderRadius: 41 },
   noneAvatar: { width: 82, height: 82, borderRadius: 41, backgroundColor: colors.fill('#ebeee5'), alignItems: 'center', justifyContent: 'center' },
-  avatarLabel: { color: colors.ink('#64725e'), fontSize: 14 },
+  avatarLabel: { color: colors.app.textMuted, fontSize: 14 },
   avatarLabelSelected: { color: colors.ink('#315b43'), fontWeight: '700' },
   selectionCheck: { position: 'absolute', top: 10, right: 10, backgroundColor: colors.fill('#41664a'), width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   infoRow: { flexDirection: 'row', gap: 14, alignItems: 'center' },

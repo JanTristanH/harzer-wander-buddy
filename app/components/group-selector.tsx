@@ -296,7 +296,7 @@ const useStyles = themedStyles((colors) => ({
     lineHeight: 26,
   },
   modalDescription: {
-    color: colors.ink('#667466'),
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
@@ -315,13 +315,13 @@ const useStyles = themedStyles((colors) => ({
     paddingVertical: 28,
   },
   statusText: {
-    color: colors.ink('#667466'),
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
   },
   emptyText: {
-    color: colors.ink('#667466'),
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 14,
     lineHeight: 20,
@@ -377,7 +377,7 @@ const useStyles = themedStyles((colors) => ({
   },
   checkbox: {
     alignItems: 'center',
-    borderColor: colors.line('#96a296'),
+    borderColor: colors.buddy.inputBorderStrong,
     borderRadius: 7,
     borderWidth: 1.5,
     height: 24,

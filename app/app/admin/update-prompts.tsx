@@ -254,7 +254,7 @@ function AdminUpdatePrompts() {
           <ChoiceRow choices={platforms} selected={draft.platform} onSelect={platform => update({ platform })} />
 
           <Text style={styles.label}>Versionen</Text>
-          <TextInput placeholderTextColor={colors.placeholder}
+          <TextInput placeholderTextColor={colors.buddy.placeholder}
             accessibilityLabel="Versionsbereich"
             autoCapitalize="none"
             autoCorrect={false}
@@ -270,7 +270,7 @@ function AdminUpdatePrompts() {
               : 'Ungültiger Versionsbereich. Beispiele: 1.8.0, <1.10.0, 1.2.0 - 1.4.5, 1.8 || 1.9.0'}
           </Text>
           <View style={styles.inline}>
-            <TextInput placeholderTextColor={colors.placeholder}
+            <TextInput placeholderTextColor={colors.buddy.placeholder}
               accessibilityLabel="Version testen"
               autoCapitalize="none"
               autoCorrect={false}
@@ -293,7 +293,7 @@ function AdminUpdatePrompts() {
           <TextInput accessibilityLabel="Nachricht" maxLength={1000} multiline onChangeText={message => update({ message })} style={[styles.input, styles.message]} value={draft.message} />
 
           <Text style={styles.label}>Bild (optional)</Text>
-          <TextInput placeholderTextColor={colors.placeholder}
+          <TextInput placeholderTextColor={colors.buddy.placeholder}
             accessibilityLabel="Bild-URL"
             autoCapitalize="none"
             autoCorrect={false}
@@ -309,7 +309,7 @@ function AdminUpdatePrompts() {
           </Text>
 
           <Text style={styles.label}>Link zum Update</Text>
-          <TextInput placeholderTextColor={colors.placeholder}
+          <TextInput placeholderTextColor={colors.buddy.placeholder}
             accessibilityLabel="Update-Link"
             autoCapitalize="none"
             autoCorrect={false}
@@ -321,7 +321,7 @@ function AdminUpdatePrompts() {
             value={draft.actionUrl}
           />
           <Text style={styles.label}>Button-Beschriftung</Text>
-          <TextInput placeholderTextColor={colors.placeholder} accessibilityLabel="Button-Beschriftung" maxLength={40} onChangeText={actionLabel => update({ actionLabel })} placeholder={defaultUpdateActionLabel} style={styles.input} value={draft.actionLabel} />
+          <TextInput placeholderTextColor={colors.buddy.placeholder} accessibilityLabel="Button-Beschriftung" maxLength={40} onChangeText={actionLabel => update({ actionLabel })} placeholder={defaultUpdateActionLabel} style={styles.input} value={draft.actionLabel} />
 
           <View style={styles.switchRow}>
             <View style={styles.rowCopy}>
@@ -433,7 +433,7 @@ const useStyles = themedStyles((colors) => ({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.line('#d6dfd6'), borderRadius: 20, paddingHorizontal: 12 },
   choiceActive: { backgroundColor: colors.fill('#e5f1e7'), borderColor: colors.line('#2e6b4b') },
-  input: { minHeight: 44, borderWidth: 1, borderColor: colors.inputLine('#d6dfd6'), borderRadius: 12, padding: 10, color: colors.ink('#1e2a1e') },
+  input: { minHeight: 44, borderWidth: 1, borderColor: colors.buddy.inputBorderStrong, borderRadius: 12, padding: 10, color: colors.ink('#1e2a1e') },
   inputError: { borderColor: colors.line('#9b3024') },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   inlineInput: { flex: 1 },

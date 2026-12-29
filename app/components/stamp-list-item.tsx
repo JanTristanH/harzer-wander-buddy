@@ -194,7 +194,7 @@ function StampListItemComponent({
           </View>
         </View>
 
-        <IconSwap color={selected ? colors.ink('#2e6b4b') : colors.ink('#8b957f')} name={selectionMode ? selected ? 'check-square' : 'square' : 'chevron-right'} size={selectionMode ? 24 : 18} style={styles.cardChevron} />
+        <IconSwap color={selected ? colors.ink('#2e6b4b') : colors.ink('#778277')} name={selectionMode ? selected ? 'check-square' : 'square' : 'chevron-right'} size={selectionMode ? 24 : 18} style={styles.cardChevron} />
       </View>
 
       {groupActive ? (

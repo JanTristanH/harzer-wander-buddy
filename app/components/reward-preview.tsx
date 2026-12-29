@@ -101,7 +101,7 @@ const useR = themedStyles((colors) => ({
     fontSize: 10,
     letterSpacing: 1.3,
     fontWeight: '700',
-    color: colors.ink('#647064'),
+    color: colors.app.textMuted,
   },
   name: {
     fontSize: 25,
@@ -113,7 +113,7 @@ const useR = themedStyles((colors) => ({
   small: {
     fontSize: 12,
     lineHeight: 19,
-    color: colors.ink('#647064'),
+    color: colors.app.textMuted,
     textAlign: 'center',
   },
   physical: {

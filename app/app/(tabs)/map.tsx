@@ -3137,7 +3137,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   externalPlaceMeta: {
-    color: colors.ink('#627262'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -3288,7 +3288,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.ink('#7d5f52'),
   },
   detailBadgeTextParking: {
-    color: colors.ink('#2f7dd7'),
+    color: colors.ink('#2666b0'),
   },
   detailMeta: {
     color: colors.app.textMuted,

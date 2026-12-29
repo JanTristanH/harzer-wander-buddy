@@ -258,7 +258,7 @@ export function TourCard({
         <View pointerEvents="box-none" style={{ flex: 1, gap: 5 }}>
           <View pointerEvents="none" style={styles.cardHeaderRow}>
             <Text numberOfLines={1} style={styles.cardTitle}>{item.name}</Text>
-            <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} style={styles.cardChevronIcon} />
+            <Feather color={colors.ink('#778277')} name="chevron-right" size={18} style={styles.cardChevronIcon} />
           </View>
           <View pointerEvents="none" style={{ gap: 5 }}>
             <Text style={styles.cardMeta}>
@@ -697,7 +697,7 @@ export default function ToursTabScreen() {
                 <ClearableSearchInput
                   editable={false}
                   placeholder="Suche nach Tourname"
-                  placeholderTextColor={colors.ink('#7b8776')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.searchInput}
                   value=""
                 />
@@ -927,7 +927,7 @@ export default function ToursTabScreen() {
                   <ClearableSearchInput
                     onChangeText={setQuery}
                     placeholder="Suche nach Tourname"
-                    placeholderTextColor={colors.ink('#7b8776')}
+                    placeholderTextColor={colors.app.textMuted}
                     style={styles.searchInput}
                     value={query}
                   />
@@ -1464,7 +1464,7 @@ const useStyles = themedStyles((colors) => ({
     lineHeight: 16,
   },
   cardFooterTextMuted: {
-    color: colors.ink('#8b957f'),
+    color: colors.ink('#667260'),
     fontSize: 11,
     lineHeight: 14,
   },

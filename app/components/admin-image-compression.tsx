@@ -146,7 +146,7 @@ export function AdminImageCompression() {
 const useStyles = themedStyles((colors) => ({
   card: { borderRadius: 18, backgroundColor: colors.fill('#ffffff'), padding: 14, gap: 10 },
   title: { color: colors.ink('#1e2a1e'), fontSize: 16, lineHeight: 20, fontWeight: '700' },
-  body: { color: colors.ink('#657464'), fontSize: 13, lineHeight: 19 },
+  body: { color: colors.app.textMuted, fontSize: 13, lineHeight: 19 },
   status: { backgroundColor: colors.fill('#eef2eb'), padding: 12, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   statusLabel: { color: colors.ink('#2f3f2f'), fontSize: 13, fontWeight: '600', flex: 1 },
   summary: { gap: 6 },

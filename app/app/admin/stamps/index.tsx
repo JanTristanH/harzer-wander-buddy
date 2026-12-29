@@ -76,13 +76,13 @@ export default function AdminStampListScreen() {
           </Pressable>
 
           <View style={styles.searchWrap}>
-            <Feather color={colors.ink('#6b7a6b')} name="search" size={14} />
+            <Feather color={colors.app.textMuted} name="search" size={14} />
             <ClearableSearchInput
               autoCapitalize="none"
               autoCorrect={false}
               onChangeText={setQuery}
               placeholder="Nach Nummer, Titel oder Beschreibung suchen"
-              placeholderTextColor={colors.ink('#6b7a6b')}
+              placeholderTextColor={colors.app.textMuted}
               style={styles.searchInput}
               value={query}
             />
@@ -215,7 +215,7 @@ const useStyles = themedStyles((colors) => ({
     fontFamily: 'serif',
   },
   subtitle: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -268,7 +268,7 @@ const useStyles = themedStyles((colors) => ({
     backgroundColor: colors.fill('#2e6b4b'),
   },
   filterChipLabel: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
@@ -284,7 +284,7 @@ const useStyles = themedStyles((colors) => ({
     opacity: 0.84,
   },
   refreshHint: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -323,7 +323,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   emptyBody: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },

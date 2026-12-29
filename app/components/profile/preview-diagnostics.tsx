@@ -79,7 +79,7 @@ const useStyles = themedStyles((colors) => ({
   notice: { color: colors.ink('#4d5d4d'), fontSize: 14, lineHeight: 21 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   entry: { padding: 12, borderRadius: 12, gap: 6, backgroundColor: colors.fill('#ffffff') },
-  timestamp: { color: colors.ink('#667566'), fontSize: 11 },
+  timestamp: { color: colors.app.textMuted, fontSize: 11 },
   event: { color: colors.ink('#244c36'), fontSize: 14, fontWeight: '600' },
   detail: { color: colors.ink('#354535'), fontSize: 12, lineHeight: 18 },
   error: { color: colors.ink('#9a3333'), fontSize: 14 },

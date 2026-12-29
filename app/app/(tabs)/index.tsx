@@ -1881,7 +1881,7 @@ const useStyles = themedStyles((colors) => ({
   confirmCard: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 22, ...dialogSurface(colors, colors.fill('#f5f3ee')), gap: 20 },
   headerTitleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   headerSelectionButton: { minHeight: 40, minWidth: 86, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: colors.line('#d9e2d9'), borderRadius: 999 },
-  headerSelectionLabel: { color: colors.ink('#5c745f'), fontSize: 12, fontWeight: '600' },
+  headerSelectionLabel: { color: colors.app.textMuted, fontSize: 12, fontWeight: '600' },
   selectionToolbar: { padding: 12, gap: 6, justifyContent: 'center', borderRadius: 22, backgroundColor: colors.fill('#e2eee6'), zIndex: 20 },
   selectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   fixedHeader: { width: '100%', maxWidth: Design.contentWidth, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4 },
@@ -2083,7 +2083,7 @@ const useStyles = themedStyles((colors) => ({
   searchShell: {
     minHeight: Design.touch,
     borderWidth: 1,
-    borderColor: colors.inputLine(colors.app.border),
+    borderColor: colors.buddy.inputBorderStrong,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -2168,7 +2168,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.app.background,
   },
   filterHint: {
-    color: colors.ink('#7f6a43'),
+    color: colors.app.warning,
     fontSize: 12,
     lineHeight: 16,
     paddingHorizontal: 4,

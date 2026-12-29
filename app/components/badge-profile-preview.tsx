@@ -84,7 +84,7 @@ export function BadgeProfilePreview({
       ) : null}
       {editable ? (
         <View style={s.nameRow}>
-          <TextInput placeholderTextColor={colors.placeholder}
+          <TextInput placeholderTextColor={colors.buddy.placeholder}
             accessibilityLabel="Anzeigename"
             placeholder="Dein Name"
             editable={!offline}
@@ -190,9 +190,9 @@ const useS = themedStyles((colors) => ({
     flex: 1,
     padding: 5,
     borderBottomWidth: 1,
-    borderBottomColor: colors.inputLine('#e2e6dc'),
+    borderBottomColor: colors.buddy.inputBorderStrong,
   },
-  meta: { fontSize: 13, color: colors.ink('#647064'), textAlign: 'center' },
+  meta: { fontSize: 13, color: colors.app.textMuted, textAlign: 'center' },
   slots: { flexDirection: 'row', width: '100%', gap: 8, marginTop: 10 },
   slot: { flex: 1, minWidth: 0, alignItems: 'center', gap: 10 },
   circle: {
@@ -228,7 +228,7 @@ const useS = themedStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  slotLabel: { fontSize: 11, color: colors.ink('#647064'), textAlign: 'center' },
+  slotLabel: { fontSize: 11, color: colors.app.textMuted, textAlign: 'center' },
   filledLabel: { fontSize: 13, fontWeight: '600', color: colors.ink('#20291f') },
-  hint: { fontSize: 12, color: colors.ink('#788777'), textAlign: 'center', lineHeight: 18 },
+  hint: { fontSize: 12, color: colors.app.textMuted, textAlign: 'center', lineHeight: 18 },
 }));

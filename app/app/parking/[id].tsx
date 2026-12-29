@@ -379,7 +379,7 @@ function ParkingDetailContent() {
               void refetch();
             }}
             refreshing={isPullRefreshing}
-            tintColor={colors.ink('#2f7dd7')}
+            tintColor={colors.ink('#2666b0')}
           />
         }
         showsVerticalScrollIndicator={false}>
@@ -479,7 +479,7 @@ function ParkingDetailContent() {
                           {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
                         </Text>
                       </View>
-                      <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
+                      <Feather color={colors.ink('#778277')} name="chevron-right" size={18} />
                     </Pressable>
                   ))
                 ) : (
@@ -525,7 +525,7 @@ function ParkingDetailContent() {
                           )}
                         </Text>
                       </View>
-                      <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
+                      <Feather color={colors.ink('#778277')} name="chevron-right" size={18} />
                     </Pressable>
                   ))
                 ) : (
@@ -815,7 +815,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.app.primary,
   },
   rowBadgeLabelParking: {
-    color: colors.ink('#2f7dd7'),
+    color: colors.ink('#2666b0'),
     fontWeight: '700',
   },
   rowBody: {
