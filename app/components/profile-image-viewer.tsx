@@ -12,7 +12,7 @@ import { buildAuthenticatedImageSource } from '@/lib/images';
 
 // Android sets no network timeout for images: without this, a stalled request loads forever.
 const LOAD_TIMEOUT_MS = 15_000;
-// Uploads are stored with at most this many pixels; only older originals get smaller, zooming stays sharp.
+// Stored pictures are normally no wider and come unchanged; this only shrinks large older originals.
 const FULL_WIDTH = 1024;
 /** Full photo, independent of the avatar crop. Zooms like every other photo, see `ZoomablePhoto`. */
 export function ProfileImageViewer({ uri, children }: { uri?: string; children: React.ReactNode }) {
