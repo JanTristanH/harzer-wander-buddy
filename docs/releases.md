@@ -143,10 +143,12 @@ nur interne Gruppen beliefert. Interne Gruppen mit automatischer Verteilung erha
 von selbst. Die externe Gruppe **„Extern“** (öffentlicher Link) erhält ihn, sobald Apple ihn in der
 Beta-Prüfung freigegeben hat; ausführlich geprüft wird meist nur der erste Build einer Version.
 Wird die Gruppe in App Store Connect umbenannt, muss der Name auch in dieser Datei geändert werden.
+Die Testinformationen (Beschreibung, Kontakt für die Beta-Prüfung) müssen dort vollständig sein, sonst
+scheitert die externe Verteilung.
 Zur App-Store-Prüfung reicht der Workflow nichts ein und veröffentlicht dort auch nichts.
 
 **Android und iOS in einem Lauf:** Plattform `all` und **beide** Optionen einschalten. `all` mit nur
-einer Option bricht ab, weil EAS sonst beide Plattformen hochladen würde. Scheitert eine
+einer Option bricht ab, damit kein Build ohne Upload liegen bleibt. Scheitert eine
 Plattform, kann die andere trotzdem ausgeliefert sein. Dann nur die gescheiterte nachholen.
 
 Scheitert nur der Upload, den Workflow nicht neu starten, denn er würde neu bauen. Stattdessen

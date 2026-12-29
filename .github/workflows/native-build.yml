@@ -57,7 +57,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # EAS submits every platform it builds, so the platform must match the chosen uploads exactly.
+          # Every production build started for an upload must be uploaded, so the platform must match the options exactly.
           case "$PLAY_CLOSED_TEST/$TESTFLIGHT" in
             true/true) platform=all ;;
             true/false) platform=android ;;
