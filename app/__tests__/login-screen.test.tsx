@@ -273,3 +273,16 @@ it('hides the social section when no provider is configured and in Basic mode', 
   await view.rerender(<LoginScreen />);
   expect(screen.queryByText('Mit Google anmelden')).toBeNull();
 });
+
+it('offers another attempt while the account cannot be loaded after signing in', async () => {
+  const login = jest.fn();
+  const retryStart = jest.fn();
+  mockUseAuth.mockReturnValue(buildAuth({ isAuthenticated: true, isLoading: true, login, retryStart,
+    // A confirmation link signs in while its waiting screen is still open.
+    pendingConfirmation: { email: 'a@example.org', resendAt: 0 } }));
+  await render(<LoginScreen />);
+  expect(screen.getByRole('alert')).toHaveTextContent(/Du bleibst angemeldet/);
+  await fireEvent.press(screen.getByRole('button', { name: 'Erneut versuchen' }));
+  expect(retryStart).toHaveBeenCalledTimes(1);
+  expect(login).not.toHaveBeenCalled();
+});
