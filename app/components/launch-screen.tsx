@@ -9,8 +9,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { launchHandoff } from '@/components/launch-handoff';
 import { PageButton } from '@/components/page-shell';
+import { SlowLoadingText } from '@/components/slow-loading-text';
 import { BuddyColors, Fonts, LaunchBackground, Themes } from '@/constants/theme';
 import { useMotionPreference } from '@/hooks/motion-preference';
+import { useAuth } from '@/lib/auth';
 import { endColdStart, isColdStart } from '@/lib/cold-start';
 import { ThemeContext } from '@/hooks/use-theme';
 
@@ -70,15 +72,33 @@ function FadeIn({ style, children }: Pick<ViewProps, 'style' | 'children'>) {
 }
 
 /** Only shown when restoring the session takes noticeably long. */
-function DelayedSpinner() {
+function StartProgress() {
+  const { retryStart } = useAuth();
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setVisible(true), 1000);
     return () => clearTimeout(timer);
   }, []);
-  return visible
-    ? <ActivityIndicator accessibilityLabel="Startet und stellt deine Sitzung wieder her" color={BuddyColors.primary} style={styles.spinner} />
-    : null;
+  if (retryStart) {
+    return (
+      <SafeAreaView edges={['right', 'bottom', 'left']} style={styles.dock}>
+        <View style={styles.action}>
+          <Text accessibilityRole="alert" maxFontSizeMultiplier={1.3} style={styles.retryText}>
+            Dein Konto konnte bei der schwachen Verbindung noch nicht geladen werden. Du bleibst angemeldet.
+          </Text>
+          <PageButton label="Erneut versuchen" onPress={retryStart} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+  return (
+    <>
+      {visible
+        ? <ActivityIndicator accessibilityLabel="Startet und stellt deine Sitzung wieder her" color={BuddyColors.primary} style={styles.spinner} />
+        : null}
+      <SlowLoadingText maxFontSizeMultiplier={1.3} slow="Deine Verbindung ist gerade schwach. Dein Konto wird noch geladen …" style={styles.slow} />
+    </>
+  );
 }
 
 /**
@@ -301,7 +321,7 @@ function LaunchScreen() {
         ) : null}
       </Animated.View>
       <Animated.View pointerEvents={touches} style={[styles.content, { opacity }]}>
-        {loading ? <DelayedSpinner /> : null}
+        {loading ? <StartProgress /> : null}
         {showGreeting ? (
           <FadeIn style={styles.greeting}>
             <Text maxFontSizeMultiplier={1.3} style={styles.greetingLead}>Willkommen beim</Text>
@@ -354,6 +374,8 @@ const styles = StyleSheet.create({
     height: TRANSITION.height * PICTURE_UNIT,
   },
   spinner: { position: 'absolute', top: '50%', marginTop: 132 },
+  slow: { position: 'absolute', top: '50%', left: 28, right: 28, marginTop: 176, color: BuddyColors.body, fontSize: 15, lineHeight: 23, textAlign: 'center' },
+  retryText: { marginBottom: 16, color: BuddyColors.body, fontSize: 15, lineHeight: 23, textAlign: 'center' },
   greeting: { position: 'absolute', top: '50%', left: 28, right: 28, marginTop: 120, alignItems: 'center', gap: 2 },
   greetingLead: { color: BuddyColors.body, fontSize: 15, lineHeight: 23, textAlign: 'center' },
   greetingName: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 28, lineHeight: 34, textAlign: 'center' },

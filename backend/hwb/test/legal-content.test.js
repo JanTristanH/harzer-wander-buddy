@@ -16,6 +16,12 @@ test('privacy and deletion drafts depend on nonblank transfer details', () => {
   }
 });
 
+test('the phone number appears next to the email in the imprint only', () => {
+  const { imprint, ...others } = legalDocuments(transfer).documents;
+  assert.ok(imprint.text.includes('\nE-Mail: info@harzer-wander-buddy.de\nTelefon: +49 1520 4342675\n'));
+  for (const [key, { text }] of Object.entries(others)) assert.doesNotMatch(text, /Telefon:|4342675/, key);
+});
+
 test('release check requires operational configuration even with complete legal text', () => {
   const check = env => spawnSync(process.execPath, [require.resolve('../util/checkLegalRelease')], {
     cwd: __dirname,
