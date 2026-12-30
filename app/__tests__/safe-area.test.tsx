@@ -19,3 +19,12 @@ test('keeps content below the window controls on iPad', async () => {
   await render(<SafeAreaView edges={['top']} />);
   expect(mockView).toHaveBeenCalledWith(expect.objectContaining({ cornerAdaptation: 'vertical', edges: ['top'] }));
 });
+
+test('adds no space for rounded display corners on Android', () => {
+  let android!: typeof import('@/components/safe-area');
+  jest.isolateModules(() => {
+    jest.doMock('react-native', () => ({ Platform: { OS: 'android' } }));
+    android = require('@/components/safe-area');
+  });
+  expect(android.useSafeAreaInsets().top).toBe(plain.top);
+});
