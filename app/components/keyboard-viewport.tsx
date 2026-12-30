@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentPropsWithRef, type PropsWithChildren } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, type ViewProps } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 
 // iOS scroll views adjust their own insets and reveal the focused input.
 // Applying padding as well would reserve the keyboard height twice.

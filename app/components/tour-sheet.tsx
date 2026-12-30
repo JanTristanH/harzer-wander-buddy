@@ -9,7 +9,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { BuddyColors } from '@/constants/theme';

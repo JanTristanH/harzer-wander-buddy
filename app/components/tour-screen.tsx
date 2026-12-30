@@ -9,7 +9,7 @@ import {
   buildGoogleMapsDirectionsUrl,
   buildTourShareUrl,
 } from "@/lib/tour-links";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useOpenTab } from '@/hooks/use-open-tab';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TourGpxExport } from "@/components/tour-gpx-export";

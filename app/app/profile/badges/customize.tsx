@@ -5,11 +5,8 @@ import { useOpenTab } from '@/hooks/use-open-tab';
 import React, { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Platform, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import {
-  SafeAreaProvider,
-  initialWindowMetrics,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { AuthGuard } from '@/components/auth-guard';
 import { BadgeArtwork } from '@/components/badge-artwork';
