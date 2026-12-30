@@ -31,7 +31,7 @@
     "angle": 5,
     "crop": [258, 890, 948, 1580],
     "card": [625, 1611],
-    "ipad": {"angle": 3, "radius": 260, "crop": [806, 536, 1258, 988], "card": [540, 1250]}
+    "ipad": {"angle": 3, "radius": 54, "crop": [322, 512, 1742, 1224], "card": [1560, 1400]}
   },
   {
     "headline": ["Dein nächstes", "Abzeichen wartet."],
