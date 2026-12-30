@@ -2477,7 +2477,7 @@ export default function MapScreen() {
       </MapView>
       <MapStatusBarScrim mapView={mapView} />
 
-      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer, duoTabs && { left: insets.left, right: insets.right }]}>
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer, (duoTabs || padColumn) && { left: insets.left, right: insets.right }]}>
         <View
           pointerEvents="box-none"
           onLayout={({ nativeEvent }) => setTopControlsHeight(nativeEvent.layout.height)}
