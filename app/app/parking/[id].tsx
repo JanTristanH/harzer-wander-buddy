@@ -897,6 +897,10 @@ const useStyles = themedStyles((colors) => ({
     borderColor: colors.line('#d7dfd3'),
   },
   bottomActions: {
+    // In line with the cards above on a wide screen.
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
     gap: 8,
   },
   secondaryButtonRow: {

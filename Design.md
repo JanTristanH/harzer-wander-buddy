@@ -76,6 +76,7 @@ Großbuchstaben auf kurze Kontextlabels beschränken. Serifenschrift für zentra
 Alle Größen sind React-Native-Layoutwerte, also logische Einheiten; im Web entsprechen sie CSS-Pixeln.
 
 - Onboarding-Inhalt: maximal 560 breit und auf großen Ansichten horizontal zentriert.
+- Auf dem iPad bleiben Listen, Formulare und feste Aktionsleisten in einer zentrierten Spalte von höchstens 720 (`Layout.contentWidth`). Karten füllen das Fenster; Kopfzeile, Suche und Sheet der Touren behalten die Spalte.
 - Hauptinhalt: 28 horizontaler Außenabstand, 20 oben und 24 unten.
 - Vertikale Inhaltsabstände: überwiegend 16; eng zusammengehörige Elemente 4–8.
 - Inhaltskarten: 20 Innenabstand, 16 Abstand zwischen ihren Elementen.

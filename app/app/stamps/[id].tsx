@@ -3277,6 +3277,10 @@ const useStyles = themedStyles((colors) => ({
     zIndex: 1,
   },
   bottomActions: {
+    // In line with the cards above on a wide screen.
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
     gap: 8,
     overflow: 'visible',
   },
