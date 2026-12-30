@@ -310,8 +310,7 @@ npm run download-csv-exports -- \
 ## Tourenautomatik: API-Vertrag
 
 Die App sucht per POST mit den Angaben im Anfrageinhalt: `searchHikingRoutes` (angemeldet)
-und `searchGuestHikingRoutes` (Gäste, Dienst `public`). `calculateHikingRoute` und
-`calculateGuestHikingRoute` (GET) bleiben für ältere App-Versionen und nutzen dieselbe Logik.
+und `searchGuestHikingRoutes` (Gäste, Dienst `public`).
 
 Die Suche liefert `{ results, searchLimited }`. `maxDuration` ist das
 Zeitbudget in Sekunden inklusive Rückweg und optionaler Fahrten zwischen

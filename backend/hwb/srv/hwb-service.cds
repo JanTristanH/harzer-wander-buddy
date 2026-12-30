@@ -237,19 +237,7 @@ service api @(requires: 'authenticated-user') {
     @requires: 'admin'
     action   DeleteSpotWithRoutes(SpotId : UUID)                       returns String;
 
-    function calculateHikingRoute(maxDepth : Integer,
-                                  maxDuration : Integer,
-                                  maxDistance : Integer,
-                                  minStampCount : Integer,
-                                  allowDriveInRoute : Boolean,
-                                  latitudeStart : String,
-                                  longitudeStart : String,
-                                  groupMode : String,
-                                  groupFilterStampings : String,
-                                  ensureResult : Boolean)              returns HikingRouteCalculationResponse;
-
-    // Same search as calculateHikingRoute, which stays for older app versions.
-    // As an action it takes the start from the request body instead of the URL.
+    // An action, so that the search parameters travel in the request body.
     action   searchHikingRoutes(maxDepth : Integer,
                                 maxDuration : Integer,
                                 maxDistance : Integer,
@@ -981,14 +969,6 @@ service public @(requires: 'any') {
     // Lets guests plan a first solo round during onboarding. Saving it still
     // requires an account; the handler limits parallel and per-minute searches
     // for all guests of a server process together.
-    function calculateGuestHikingRoute(maxDuration : Integer,
-                                       maxDistance : Integer,
-                                       minStampCount : Integer,
-                                       latitudeStart : String,
-                                       longitudeStart : String,
-                                       ensureResult : Boolean) returns api.HikingRouteCalculationResponse;
-
-    // Same search and limits, with the start in the request body.
     action searchGuestHikingRoutes(maxDuration : Integer,
                                    maxDistance : Integer,
                                    minStampCount : Integer,

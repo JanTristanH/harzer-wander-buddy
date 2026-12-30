@@ -81,11 +81,11 @@ test('mixed special/regular tour previews, saves, list reads and planning agree 
   assert.equal(saved.path.length, 6);
   assert.equal((await SELECT.one.from(Tours).where({ ID: tour })).stampCount, 2);
 
-  const query = "maxDepth=6,maxDuration=1000,maxDistance=2000,minStampCount=1,allowDriveInRoute=false,latitudeStart='51.8',longitudeStart='10.6'";
-  const planned = await request(`calculateHikingRoute(${query})`);
+  const search = { maxDepth: 6, maxDuration: 1000, maxDistance: 2000, minStampCount: 1, allowDriveInRoute: false, latitudeStart: '51.8', longitudeStart: '10.6' };
+  const planned = await request('searchHikingRoutes', search);
   assert.equal(planned.results.length, 1);
   assert.equal(planned.results[0].stampCount, 2);
   assert.equal(planned.results[0].newStampCountForUser, 1);
   assert.ok(planned.results[0].path.some(link => link.travelTime?.toPoi === s1));
-  assert.equal((await request(`calculateHikingRoute(${query.replace('minStampCount=1', 'minStampCount=2')})`)).results.length, 0);
+  assert.equal((await request('searchHikingRoutes', { ...search, minStampCount: 2 })).results.length, 0);
 });

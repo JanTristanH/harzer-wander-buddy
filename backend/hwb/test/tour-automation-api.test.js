@@ -19,7 +19,7 @@ let db;
 
 async function request(
   overrides = {},
-  { user = 'alice', version = 'v4', post = false } = {}
+  { user = 'alice', version = 'v4' } = {}
 ) {
   const values = {
     maxDepth: 8,
@@ -33,32 +33,15 @@ async function request(
     groupFilterStampings: ' bob, bob, alice ',
     ...overrides,
   };
-  if (post) {
-    return fetch(`${server.url}/odata/${version}/api/searchHikingRoutes`, {
-      method: 'POST',
-      headers: {
-        ...(user && { authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}` }),
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(values),
-    });
-  }
-  const parameters = Object.entries(values)
-    .filter(([, value]) => value !== undefined)
-    .map(
-      ([key, value]) =>
-        `${key}=${typeof value === 'string' ? `'${value.replaceAll("'", "''")}'` : value}`
-    )
-    .join(',');
-  return fetch(
-    `${server.url}/odata/${version}/api/calculateHikingRoute(${encodeURI(parameters)})`,
-    {
-      headers: {
-        authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`,
-        accept: 'application/json',
-      },
-    }
-  );
+  return fetch(`${server.url}/odata/${version}/api/searchHikingRoutes`, {
+    method: 'POST',
+    headers: {
+      ...(user && { authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}` }),
+      accept: 'application/json',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(values),
+  });
 }
 
 before(async () => {
@@ -184,6 +167,7 @@ test('includes current user automatically and rejects non-friends', async () => 
   assert.equal((await response.json()).results[0].groupSize, 2);
   const forbidden = await request({ groupFilterStampings: 'stranger' });
   assert.equal(forbidden.status, 403);
+  assert.equal((await request({}, { user: null })).status, 401);
 });
 
 test('excludes blocked group members in either direction even with an accepted friendship', async () => {
@@ -303,7 +287,7 @@ test('a subsequent graph change is visible without restarting the server', async
   assert.deepEqual((await response.json()).results, []);
 });
 
-async function guestRequest(overrides = {}, { post = false } = {}) {
+async function guestRequest(overrides = {}) {
   const values = {
     maxDuration: 3600,
     maxDistance: 10000,
@@ -312,18 +296,10 @@ async function guestRequest(overrides = {}, { post = false } = {}) {
     longitudeStart: '10.6',
     ...overrides,
   };
-  if (post) {
-    return fetch(`${server.url}/odata/v4/public/searchGuestHikingRoutes`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(values),
-    });
-  }
-  const parameters = Object.entries(values)
-    .map(([key, value]) => `${key}=${typeof value === 'string' ? `'${value}'` : value}`)
-    .join(',');
-  return fetch(`${server.url}/odata/v4/public/calculateGuestHikingRoute(${encodeURI(parameters)})`, {
-    headers: { accept: 'application/json' },
+  return fetch(`${server.url}/odata/v4/public/searchGuestHikingRoutes`, {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(values),
   });
 }
 
@@ -362,35 +338,11 @@ test('guest route limiter caps parallel and per-minute searches', async () => {
   assert.deepEqual(await run(async () => 'later'), { limited: false, value: 'later' });
 });
 
-test('the search with the start in the body answers like the former call and keeps its rules', async () => {
-  const search = async (overrides, options) => {
-    const response = await request(overrides, options);
-    return { status: response.status, body: response.status === 401 ? null : await response.json() };
-  };
-  for (const overrides of [{}, { groupMode: 'missing_all' }, { ensureResult: true, maxDuration: 600 }]) {
-    const former = await search(overrides);
-    const current = await search(overrides, { post: true });
-    assert.equal(current.status, 200, JSON.stringify(current.body));
-    assert.deepEqual(current.body, former.body);
-  }
-  assert.equal((await search({ latitudeStart: '91' }, { post: true })).status, 400);
-  assert.equal((await search({ groupFilterStampings: 'stranger' }, { post: true })).status, 403);
-  assert.equal((await search({}, { post: true, user: null })).status, 401);
-});
-
-test('guests search with the start in the body under the same limits', async () => {
-  const former = await guestRequest();
-  const current = await guestRequest({}, { post: true });
-  assert.equal(current.status, 200);
-  assert.equal(current.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await current.json(), await former.json());
-  assert.equal((await guestRequest({ minStampCount: 21 }, { post: true })).status, 400);
-  // Both ways draw on one budget per minute.
+test('guests share one budget of searches per minute', async () => {
   let limited;
   for (let n = 0; n < 31 && !limited; n += 1) {
-    const response = await guestRequest({}, { post: n % 2 === 0 });
+    const response = await guestRequest();
     if (response.status === 429) limited = response;
   }
   assert.equal(limited?.headers.get('retry-after'), '60');
-  for (const post of [true, false]) assert.equal((await guestRequest({}, { post })).status, 429);
 });

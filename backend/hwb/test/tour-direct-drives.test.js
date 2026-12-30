@@ -38,9 +38,9 @@ async function plan(overrides = {}) {
     latitudeStart: '51.8', longitudeStart: '10.6', groupMode: 'missing_any', groupFilterStampings: '',
     ...overrides,
   };
-  const parameters = Object.entries(values)
-    .map(([key, value]) => `${key}=${typeof value === 'string' ? `'${value}'` : value}`).join(',');
-  const response = await fetch(`${server.url}/odata/v4/api/calculateHikingRoute(${encodeURI(parameters)})`, { headers });
+  const response = await fetch(`${server.url}/odata/v4/api/searchHikingRoutes`, {
+    method: 'POST', headers, body: JSON.stringify(values),
+  });
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
   return body.results;
@@ -178,7 +178,10 @@ test('an exhausted monthly budget causes no request and no chained suggestion', 
 
 test('planning without drives and guest planning never ask Google', async () => {
   await plan({ allowDriveInRoute: false });
-  const guest = await fetch(`${server.url}/odata/v4/public/calculateGuestHikingRoute(maxDuration=3600,maxDistance=10000,minStampCount=1,latitudeStart='51.8',longitudeStart='10.6')`);
+  const guest = await fetch(`${server.url}/odata/v4/public/searchGuestHikingRoutes`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ maxDuration: 3600, maxDistance: 10000, minStampCount: 1, latitudeStart: '51.8', longitudeStart: '10.6' }),
+  });
   assert.equal(guest.status, 200);
   assert.equal(google.requests.length, 0);
 });

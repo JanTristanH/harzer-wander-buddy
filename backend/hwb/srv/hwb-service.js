@@ -125,7 +125,7 @@ module.exports = class api extends cds.ApplicationService {
 
     this.on('getMissingTravelTimesCount', getMissingTravelTimesCount.bind(this))
 
-    this.on(['calculateHikingRoute', 'searchHikingRoutes'], calculateHikingRoute)
+    this.on('searchHikingRoutes', searchHikingRoutes)
     this.on('getRouteToStampFromPosition', getRouteToStampFromPosition)
 
     this.on("DeleteSpotWithRoutes", deleteSpotWithRoutes)
@@ -1199,7 +1199,7 @@ async function getTourByIdListTravelTimes(req) {
   return result[0];
 }
 
-async function calculateHikingRoute(req) {
+async function searchHikingRoutes(req) {
   let params;
   try {
     params = tourAutomation.validateParameters(req.data);

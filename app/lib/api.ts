@@ -3161,32 +3161,12 @@ export async function fetchAllPointsOfInterest(accessToken: string) {
   return rows.map((row) => normalizePointOfInterestRow(row));
 }
 
-/**
- * Sends the search in the request body. Only a backend without the action (404) gets the former
- * function call; a rejected search must not be repeated with the start in the URL.
- */
-async function requestHikingRoutes(
-  action: string,
-  legacyFunction: string,
-  payload: Partial<HikingRouteParameters>,
-  request: (path: string, body?: string) => Promise<unknown>
-) {
-  try {
-    const response = await request(action, JSON.stringify(payload));
-    return normalizeHikingRouteCalculationResponse(parseODataFunctionResult(response, action));
-  } catch (error) {
-    if (!(error instanceof HttpStatusError && error.status === 404)) throw error;
-  }
-  const parameters = Object.entries(payload).filter(([, value]) => value !== undefined)
-    .map(([key, value]) => `${key}=${typeof value === 'string'
-      ? `'${escapeODataString(value)}'` : value}`).join(',');
-  const response = await request(`${legacyFunction}(${encodeURIComponent(parameters)})`);
-  return normalizeHikingRouteCalculationResponse(parseODataFunctionResult(response, legacyFunction));
-}
-
 export async function calculateHikingRoute(accessToken: string, payload: HikingRouteParameters) {
-  return requestHikingRoutes('searchHikingRoutes', 'calculateHikingRoute', payload, (path, body) =>
-    body ? mutateOData(accessToken, buildUrl(path), { method: 'POST', body }) : fetchOData(accessToken, buildUrl(path)));
+  const response = await mutateOData<unknown>(accessToken, buildUrl('searchHikingRoutes'), {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return normalizeHikingRouteCalculationResponse(parseODataFunctionResult(response, 'searchHikingRoutes'));
 }
 
 export type GuestHikingRouteParameters = Pick<HikingRouteParameters,
@@ -3195,17 +3175,18 @@ export type GuestHikingRouteParameters = Pick<HikingRouteParameters,
 // Guests plan a solo walking round through the public service; saving it needs an account.
 export async function calculateGuestHikingRoute(payload: GuestHikingRouteParameters) {
   assertLiveBackend();
-  return requestHikingRoutes('searchGuestHikingRoutes', 'calculateGuestHikingRoute', payload, async (path, body) => {
-    const response = await fetch(buildUrl(path, undefined, 'public'), {
-      headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      ...(body ? { method: 'POST', body } : {}),
-    });
-    if (!response.ok) {
-      const errorBody = await readErrorBody(response);
-      throw new HttpStatusError(response.status, errorBody || `Request failed with status ${response.status}`, errorBody);
-    }
-    return response.json();
+  const response = await fetch(buildUrl('searchGuestHikingRoutes', undefined, 'public'), {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
+  if (!response.ok) {
+    const errorBody = await readErrorBody(response);
+    throw new HttpStatusError(response.status, errorBody || `Request failed with status ${response.status}`, errorBody);
+  }
+  return normalizeHikingRouteCalculationResponse(
+    parseODataFunctionResult(await response.json(), 'searchGuestHikingRoutes')
+  );
 }
 
 export async function fetchLatestVisitedStamp(accessToken: string, currentUserId?: string) {
