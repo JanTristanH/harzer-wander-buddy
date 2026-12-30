@@ -1,4 +1,4 @@
-"""Render the German listing from unmodified iPhone captures on macOS."""
+"""Render the German listing from unmodified iPhone and iPad captures on macOS."""
 
 import json
 import math
@@ -9,10 +9,24 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = Path(__file__).resolve().parent
 BUDDY = HERE.parents[1] / "app/assets/images/buddy"
 FONT = "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
-W, H = 1320, 2868
+
+# Canvas, screen width, frame, corner radii, headline size, buddy box and buddy position from the edge.
+DEVICES = {
+    "ios": {
+        "size": (1320, 2868), "ratio": (2.1, 2.2), "output": ".",
+        "screen": 926, "frame": 27, "radii": (78, 100), "center": 1670,
+        "headline": (140, 225, 399), "buddy": (520, 370), "buddy_at": (263, 282, 2650),
+    },
+    "ipad": {
+        "size": (2064, 2752), "ratio": (1.3, 1.4), "output": "ipad",
+        "screen": 1480, "frame": 36, "radii": (50, 84), "center": 1610,
+        "headline": (160, 210, 408), "buddy": (680, 484), "buddy_at": (360, 380, 2460),
+    },
+}
 
 
-def landscape(index):
+def landscape(index, W, H):
+    scale = H / 2868
     image = Image.new("RGB", (W, H), "#f4efe4")
     draw = ImageDraw.Draw(image)
     for layer, color in enumerate(
@@ -21,7 +35,7 @@ def landscape(index):
 
         def ridge(x, layer=layer):
             z = (index * W + x) / 480
-            return (
+            return scale * (
                 940
                 + layer * 346
                 + 140 * math.sin(z + layer)
@@ -31,7 +45,7 @@ def landscape(index):
         edge = [(x, ridge(x)) for x in range(0, W + 1, 4)]
         draw.polygon([(0, H), *edge, (W, H)], color)
 
-    for k in range(19):
+    for k in range(W // 68):
         x = 48 + k * 68
         y = ridge(x) + 23
         height = 80 + 55 * math.sin(k * 17 + index)
@@ -58,45 +72,54 @@ def place(canvas, layer, x, y):
     shadow = Image.new("L", canvas.size)
     shadow.paste(layer.getchannel("A"), (pos[0], pos[1] + 26))
     shadow = shadow.filter(ImageFilter.GaussianBlur(34)).point(lambda p: p * 0.35)
-    canvas.paste("#10291f", (0, 0, W, H), shadow)
+    canvas.paste("#10291f", (0, 0, *canvas.size), shadow)
     canvas.paste(layer, pos, layer)
 
 
-def render(index, spec):
-    canvas = landscape(index)
+def render(index, spec, folder):
+    device = DEVICES[folder]
+    W, H = device["size"]
+    if folder != "ios":
+        spec = {**spec, **spec[folder]}
+    canvas = landscape(index, W, H)
     draw = ImageDraw.Draw(canvas)
     first, second = spec["headline"]
-    for text, y, color in [(first, 225, "#183d2b"), (second, 399, "#2e6b4b")]:
-        font = ImageFont.truetype(FONT, 140)
+    size, first_y, second_y = device["headline"]
+    for text, y, color in [(first, first_y, "#183d2b"), (second, second_y, "#2e6b4b")]:
+        font = ImageFont.truetype(FONT, size)
         width = draw.textlength(text, font=font)
-        if width > 1210:
-            font = font.font_variant(size=int(140 * 1210 / width))
+        if width > W - 110:
+            font = font.font_variant(size=int(size * (W - 110) / width))
         draw.text((W // 2, y), text, font=font, anchor="mm", fill=color)
 
-    path = HERE / "ios" / f"{index + 1:02}.png"
+    path = HERE / folder / f"{index + 1:02}.png"
     source = Image.open(path).convert("RGB")
-    if not 2.1 < source.height / source.width < 2.2:
-        raise ValueError(f"{path}: iPhone portrait expected")
+    low, high = device["ratio"]
+    if not low < source.height / source.width < high:
+        raise ValueError(f"{path}: {folder} portrait expected")
     screen = rounded(
         source.resize(
-            (926, round(926 * source.height / source.width)), Image.Resampling.LANCZOS
+            (device["screen"], round(device["screen"] * source.height / source.width)),
+            Image.Resampling.LANCZOS,
         ),
-        78,
+        device["radii"][0],
     )
+    frame = device["frame"]
     phone = rounded(
-        Image.new("RGB", (screen.width + 54, screen.height + 54), "#13251f"), 100
+        Image.new("RGB", (screen.width + 2 * frame, screen.height + 2 * frame), "#13251f"),
+        device["radii"][1],
     )
-    phone.paste(screen, (27, 27), screen)
+    phone.paste(screen, (frame, frame), screen)
     place(
         canvas,
         phone.rotate(spec["angle"], expand=True, resample=Image.Resampling.BICUBIC),
         W // 2,
-        1670,
+        device["center"],
     )
 
     detail = source
     if "detail" in spec:
-        detail = Image.open(HERE / "ios" / spec["detail"]).convert("RGB")
+        detail = Image.open(HERE / folder / spec["detail"]).convert("RGB")
     left, top, right, bottom = spec["crop"]
     if not (0 <= left < right <= detail.width and 0 <= top < bottom <= detail.height):
         raise ValueError(f"{path}: crop outside screenshot")
@@ -108,14 +131,16 @@ def render(index, spec):
     place(canvas, rounded(card, spec.get("radius", 54)), W // 2, y)
 
     bear = Image.open(BUDDY / spec["buddy"]).convert("RGBA")
-    bear.thumbnail((520, 370), Image.Resampling.LANCZOS)
-    place(canvas, bear, 1057 if index % 2 == 0 else 282, 2650)
+    bear.thumbnail(device["buddy"], Image.Resampling.LANCZOS)
+    right_gap, left_gap, y = device["buddy_at"]
+    place(canvas, bear, W - right_gap if index % 2 == 0 else left_gap, y)
     return canvas
 
 
 if __name__ == "__main__":
     specs = json.loads((HERE / "layout.json").read_text(encoding="utf-8"))
-    output = HERE / "de-DE"
-    output.mkdir(exist_ok=True)
-    for i, spec in enumerate(specs):
-        render(i, spec).save(output / f"{i + 1:02}.png")
+    for folder, device in DEVICES.items():
+        output = HERE / "de-DE" / device["output"]
+        output.mkdir(exist_ok=True)
+        for i, spec in enumerate(specs):
+            render(i, spec, folder).save(output / f"{i + 1:02}.png")

@@ -365,8 +365,10 @@ export function TourRouteMap({
     : 0;
   const routeKey = useMemo(() => JSON.stringify([route.id, route.path.map(link =>
     [link.rank, link.travelTime?.positionString])]), [route.id, route.path]);
-  // Turning an iPad or resizing its window changes the width and would leave part of the route outside.
-  const fitKey = `${routeKey}:${Math.round(mapWidth)}`;
+  // Turning an iPad or resizing its window would leave part of the route outside.
+  const fitKey = Platform.OS === 'ios' && Platform.isPad
+    ? `${routeKey}:${Math.round(mapWidth)}:${Math.round(mapHeight)}`
+    : routeKey;
   const fittedRoute = useRef<string | null>(null);
   // Native maps add edgePadding to the permanent mapPadding during a fit; web does not.
   const fit = React.useCallback(() => {

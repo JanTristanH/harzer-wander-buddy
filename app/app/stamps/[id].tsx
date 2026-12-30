@@ -3277,9 +3277,9 @@ const useStyles = themedStyles((colors) => ({
     zIndex: 1,
   },
   bottomActions: {
-    // In line with the cards above on a wide screen.
+    // In line with the cards above on an iPad.
     width: '100%',
-    maxWidth: 680,
+    maxWidth: Platform.OS === 'ios' ? 680 : undefined,
     alignSelf: 'center',
     gap: 8,
     overflow: 'visible',

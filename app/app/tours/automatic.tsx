@@ -827,7 +827,7 @@ export default function AutomaticTourScreen() {
             ) : null}
           </Animated.ScrollView>
           {/* On small phones, the button and the keyboard would leave no room for the suggestions. */}
-          {step === 1 && keyboardOpen ? null : <View style={styles.footer}>
+          {step === 1 && keyboardOpen ? null : <View style={[styles.footer, { backgroundColor: planner.background }]}>
             <WideFill color={planner.background} />
             {confirmedOffline ? (
               <Text style={[styles.note, bodyStyle]}>
