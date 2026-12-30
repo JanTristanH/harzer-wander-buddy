@@ -17,6 +17,7 @@ import {
   odataEtagCache,
   PUBLIC_ETAG_SCOPE,
 } from '@/lib/odata-etag-cache';
+import { jwtDecode } from 'jwt-decode';
 import buildODataQuery, { type QueryOptions } from 'odata-query';
 import type { BadgeAlbum, BadgeSelection } from '@/lib/badge-types';
 import { MAX_DETAIL_VISITS } from '@/lib/visit-count-cache';
@@ -924,6 +925,20 @@ async function readErrorBody(response: Response) {
 const COMPACT_ODATA_ACCEPT = 'application/json;odata.metadata=none';
 const COMPACT_ODATA_PREFER = 'omit-values=nulls';
 
+/**
+ * Callers sign out on an `UnauthorizedError`. An expired token only means that the session still has to be
+ * renewed, which can take a while on a weak signal, so it must not end the session.
+ */
+function unauthorizedError(accessToken: string) {
+  let expired = false;
+  if (appConfig.authMode !== 'basic') {
+    try { expired = (jwtDecode(accessToken).exp ?? Infinity) * 1000 <= Date.now(); } catch { /* Not a JWT. */ }
+  }
+  return expired
+    ? Object.assign(new Error('Deine Anmeldung wird gerade erneuert. Bitte versuche es gleich noch einmal.'), { name: 'ExpiredTokenError' })
+    : Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+}
+
 async function fetchOData<T>(accessToken: string, url: string, signal?: AbortSignal) {
   assertLiveBackend();
   const authScope = getAuthScopeKey(accessToken);
@@ -943,9 +958,7 @@ async function fetchOData<T>(accessToken: string, url: string, signal?: AbortSig
 
   if (response.status === 401) {
     invalidateUnauthorizedAuthToken(accessToken, authScope, scopeGeneration, requestInvalidationSeq);
-    const error = new Error('Unauthorized');
-    error.name = 'UnauthorizedError';
-    throw error;
+    throw unauthorizedError(accessToken);
   }
 
   if (response.status === 304) {
@@ -1111,9 +1124,7 @@ async function mutateOData<T>(
   });
 
   if (response.status === 401) {
-    const error = new Error('Unauthorized');
-    error.name = 'UnauthorizedError';
-    throw error;
+    throw unauthorizedError(accessToken);
   }
 
   if (!response.ok) {
@@ -1152,17 +1163,14 @@ function parseActionStringResult(payload: unknown) {
 // Android has no request limit of its own, so a read lost in a dead zone would block the offline
 // sync for minutes. Generous enough for the whole catalog on a slow connection.
 const COLLECTION_TIMEOUT_MS = 45_000;
+/** A single small record that the start of the app can depend on. */
+const PROFILE_TIMEOUT_MS = 15_000;
 
-async function fetchCollection<T>(
-  accessToken: string,
-  entitySet: string,
-  query?: QueryInput
-) {
+async function withReadTimeout<T>(timeoutMs: number, read: (signal: AbortSignal) => Promise<T>) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), COLLECTION_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query), controller.signal);
-    return payload.value ?? [];
+    return await read(controller.signal);
   } catch (error) {
     if (controller.signal.aborted) {
       throw Object.assign(new Error('Die Verbindung ist zu langsam. Bitte versuche es später erneut.'), { name: 'TimeoutError' });
@@ -1171,6 +1179,16 @@ async function fetchCollection<T>(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function fetchCollection<T>(
+  accessToken: string,
+  entitySet: string,
+  query?: QueryInput
+) {
+  const payload = await withReadTimeout(COLLECTION_TIMEOUT_MS, (signal) =>
+    fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query), signal));
+  return payload.value ?? [];
 }
 
 /** An older backend rejects requests it does not know; every other failure is a real one. */
@@ -1192,7 +1210,8 @@ async function fetchPublicCollection<T>(
   entitySet: string,
   query?: QueryInput
 ) {
-  const payload = await fetchPublicOData<ODataCollection<T>>(buildUrl(entitySet, query, 'public'));
+  const payload = await withReadTimeout(COLLECTION_TIMEOUT_MS, (signal) =>
+    fetchPublicOData<ODataCollection<T>>(buildUrl(entitySet, query, 'public'), signal));
   return payload.value ?? [];
 }
 
@@ -1254,12 +1273,13 @@ async function fetchStringEntityById<T>(
 }
 
 async function fetchCurrentUserRecord(accessToken: string) {
-  const payload = await fetchOData<unknown>(
+  const payload = await withReadTimeout(PROFILE_TIMEOUT_MS, (signal) => fetchOData<unknown>(
     accessToken,
     buildUrl('getCurrentUser()', {
       select: ['ID', 'name', 'picture', 'isFriend', 'onboardingCompleted', 'roles'],
-    })
-  );
+    }),
+    signal
+  ));
 
   const unwrapped = unwrapODataEnvelope(payload, 'getCurrentUser');
   const rootRecord =
@@ -2980,7 +3000,7 @@ export async function createTourOnce(
         Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
       },
     });
-    if (response.status === 401) throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+    if (response.status === 401) throw unauthorizedError(accessToken);
     if (response.status === 404) throw error;
     if (!response.ok) throw new HttpStatusError(response.status, 'Die Tour konnte nicht überprüft werden.');
     const existing = normalizeTourRow((await response.json()) as TourRow);
@@ -4584,9 +4604,7 @@ export async function uploadAttachment(
   });
 
   if (uploadResponse.status === 401) {
-    const error = new Error('Unauthorized');
-    error.name = 'UnauthorizedError';
-    throw error;
+    throw unauthorizedError(accessToken);
   }
 
   if (!uploadResponse.ok) {
@@ -4739,7 +4757,7 @@ async function mutateAtomicBatch(
   const responses = Array.isArray(result?.responses) ? result.responses : [];
   // An inner 401 (e.g. account changed mid-request) must sign out like an outer one.
   if (responses.some(item => item?.status === 401)) {
-    throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+    throw unauthorizedError(accessToken);
   }
   const failed = responses.find(item => typeof item?.status === 'number' && item.status >= 400);
   if (failed) {
@@ -4963,7 +4981,7 @@ export async function syncOfflineStamping(
       });
       // A failed verification can be temporary even when the POST returned a conflict.
       if (existing.status === 401) {
-        throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+        throw unauthorizedError(accessToken);
       }
       if (!existing.ok) {
         if (existing.status === 404) throw error;
