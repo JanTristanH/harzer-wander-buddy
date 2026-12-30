@@ -1779,8 +1779,9 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
   const points = [pointA, pointB].map(({ longitude, latitude }) => [Number(longitude), Number(latitude)]);
   let baseUrl;
   try {
-    baseUrl = brouterUrl();
+    if (routeBudget.useBRouter) baseUrl = brouterUrl();
   } catch (error) {
+    routeBudget.useBRouter = false;
     console.warn('[brouter]', error.message);
   }
 
@@ -1802,7 +1803,11 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
         console.info('[brouter] No usable route.');
         tryGoogleWaypoints = !walk;
       }
+      routeBudget.brouterFailures = 0;
     } catch (error) {
+      // Do not wait for an unreachable BRouter again for every remaining route.
+      routeBudget.brouterFailures += 1;
+      if (routeBudget.brouterFailures >= MAX_ROUTE_FAILURES) routeBudget.useBRouter = false;
       console.warn('[brouter] Route failed:', error.message);
     }
   }
@@ -1916,6 +1921,7 @@ function createRouteBudget() {
   return {
     requests: 0,
     useBRouter: Boolean(process.env.BROUTER_URL?.trim()),
+    brouterFailures: 0,
     limit: configuredLimit('MAX_REQUESTS_PER_CALL', 1000),
     monthlyLimitReached: false,
     // Last Google failure, for callers that need the route.
