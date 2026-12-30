@@ -2523,7 +2523,7 @@ export default function MapScreen() {
 
               {Platform.OS === 'web' ? searchResults : null}
             </View>
-            {isAuthenticated ? <GroupSelector glassBackground testID="map-header-group-selector" /> : null}
+            {isAuthenticated ? <GroupSelector glassBackground cornerRadius={padColumn && styles.filterButton.borderRadius} testID="map-header-group-selector" /> : null}
           </View>
 
           <View style={[styles.secondaryControlsRow, padColumn && styles.secondaryControlsSingleRow]} testID="map-secondary-controls-row">
