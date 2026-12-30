@@ -248,6 +248,19 @@ service api @(requires: 'authenticated-user') {
                                   groupFilterStampings : String,
                                   ensureResult : Boolean)              returns HikingRouteCalculationResponse;
 
+    // Same search as calculateHikingRoute, which stays for older app versions.
+    // As an action it takes the start from the request body instead of the URL.
+    action   searchHikingRoutes(maxDepth : Integer,
+                                maxDuration : Integer,
+                                maxDistance : Integer,
+                                minStampCount : Integer,
+                                allowDriveInRoute : Boolean,
+                                latitudeStart : String,
+                                longitudeStart : String,
+                                groupMode : String,
+                                groupFilterStampings : String,
+                                ensureResult : Boolean)                returns HikingRouteCalculationResponse;
+
     action   getRouteToStampFromPosition(stampId : UUID,
                                          latitude : Double,
                                          longitude : Double)                 returns RouteToStampFromPositionResult;
@@ -974,6 +987,14 @@ service public @(requires: 'any') {
                                        latitudeStart : String,
                                        longitudeStart : String,
                                        ensureResult : Boolean) returns api.HikingRouteCalculationResponse;
+
+    // Same search and limits, with the start in the request body.
+    action searchGuestHikingRoutes(maxDuration : Integer,
+                                   maxDistance : Integer,
+                                   minStampCount : Integer,
+                                   latitudeStart : String,
+                                   longitudeStart : String,
+                                   ensureResult : Boolean) returns api.HikingRouteCalculationResponse;
 
     @readonly
     entity AppAnnouncements as projection on db.AppAnnouncements;

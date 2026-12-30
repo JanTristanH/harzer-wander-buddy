@@ -125,7 +125,7 @@ module.exports = class api extends cds.ApplicationService {
 
     this.on('getMissingTravelTimesCount', getMissingTravelTimesCount.bind(this))
 
-    this.on('calculateHikingRoute', calculateHikingRoute)
+    this.on(['calculateHikingRoute', 'searchHikingRoutes'], calculateHikingRoute)
     this.on('getRouteToStampFromPosition', getRouteToStampFromPosition)
 
     this.on("DeleteSpotWithRoutes", deleteSpotWithRoutes)
