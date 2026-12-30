@@ -42,6 +42,14 @@ Alle Motive aufgenommen am 29. Dezember 2026 mit App 2.13.0, App-Stand `b6f610ca
 | [04](de-DE/04.png) · Zeitbudget | Touren → Tour automatisch planen. Unter „Start“ nach „77“ suchen und „Parkplatz für 76, 77, 78 Rundweg“ auswählen, der Schritt „Zeit“ öffnet sich danach von selbst. Dort [2 Std.](ios/04.png) wählen. | map-poster.png |
 | [05](de-DE/05.png) · Abzeichen | Profil → [Alle Abzeichen entdecken](ios/05.png). | coffee.png |
 
+## Bildfolge für iPad
+
+Für das 13-Zoll-iPad gibt es dieselben fünf Motive mit denselben Texten: [de-DE/ipad](de-DE/ipad/) in nummerierter Reihenfolge (2064 × 2752 px). App Store Connect bietet das iPad-Feld erst an, wenn der ausgewählte Build iPads unterstützt.
+
+Aufgenommen am 30. Dezember 2026 aus dem Stand mit iPad-Unterstützung (nach App 2.13.0) auf dem iPad Pro 13" (M5) im Simulator mit iPadOS 27.2, hochkant, heller Modus, normale Schriftgröße, Deutsch. Unter „Einstellungen → Multitasking & Gesten“ war „Apps im Vollbildmodus“ gewählt, sonst zeigt die Statusleiste den Namen der Demo-App. Die [Originale](ipad/) entstehen wie in der Tabelle oben mit `--pixel-density 2`. Bei Motiv 01 „Ganze Route anzeigen“ antippen und die Karte nach unten schieben, bis die Geschäfte unten links unter dem Buddy liegen. Ausschnitte und Winkel stehen in [layout.json](layout.json) unter `ipad`.
+
+## Gestaltung
+
 Gestaltung nach [Adrian Partains Reel](https://www.instagram.com/reel/DhElteMpIJe/). Die Hügel laufen über alle fünf Bilder weiter. Die hervorgehobenen Karten sind vergrößerte Ausschnitte der App. Die [Buddy-Illustrationen](../../app/assets/images/buddy/) stammen aus dem Projekt. Kein Videomaterial aus dem Reel ist enthalten.
 
 ## Google Play

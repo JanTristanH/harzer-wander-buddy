@@ -20,7 +20,7 @@ DEVICES = {
     "ipad": {
         "size": (2064, 2752), "ratio": (1.3, 1.4), "output": "ipad",
         "screen": 1480, "frame": 36, "radii": (50, 84), "center": 1610,
-        "headline": (160, 210, 408), "buddy": (680, 484), "buddy_at": (360, 380, 2460),
+        "headline": (160, 210, 408), "buddy": (600, 427), "buddy_at": (330, 340, 2505),
     },
 }
 
@@ -133,7 +133,9 @@ def render(index, spec, folder):
     bear = Image.open(BUDDY / spec["buddy"]).convert("RGBA")
     bear.thumbnail(device["buddy"], Image.Resampling.LANCZOS)
     right_gap, left_gap, y = device["buddy_at"]
-    place(canvas, bear, W - right_gap if index % 2 == 0 else left_gap, y)
+    # The first iPad map shows shops in its lower left corner; the bear covers them.
+    on_right = index % 2 == (0 if folder == "ios" else 1)
+    place(canvas, bear, W - right_gap if on_right else left_gap, y)
     return canvas
 
 
