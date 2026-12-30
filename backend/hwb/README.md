@@ -216,7 +216,7 @@ npm run download-csv-exports -- \
 - add elevation to travel times ✔️
 - verify deploy works without deleting prod data ✔️
 - call `addElevationToAllTravelTimes` on live system ✔️
-- /policies/terms-of-service & /policies/privacy-policy => maintain on website ✔️
+- privacy policy & usage notes => maintain in `srv/legal-content.js` only; the website pages /policies/privacy-policy & /policies/terms-of-service forward to /legal/datenschutz & /legal/nutzungshinweise ✔️
 - maintain cookie policy (currently only tecnical cookie, so not needed ✔️)
 - Filtering on Map view -> Goethe weg usw. ❌
 - upgrade developer to production key ❌
