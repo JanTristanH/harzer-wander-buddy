@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { before, beforeEach, test } = require('node:test');
 const cds = require('@sap/cds/lib');
+const { fakeBRouter, sendRoute } = require('./fixtures/brouter-server');
 
 // Google is always mocked: these tests must never cause real requests.
 const google = { requests: [], respond: null };
@@ -117,6 +118,40 @@ test('a chain is delivered as one direct drive that can be saved and drawn', asy
   assert.equal(tour.previewSvg, route.previewSvg);
   const links = await SELECT.from('hwb.db.Tour2TravelTime').where({ tour_ID: tour.ID }).orderBy('rank');
   assert.deepEqual(links.map((link) => link.travelTime_ID), route.path.map((link) => link.travelTime_ID));
+});
+
+test('a missed direct drive retries with off-road routing and then Google waypoints', async t => {
+  const order = [];
+  google.respond = () => {
+    order.push('google');
+    return { routes: [directRoute] };
+  };
+  const requests = await fakeBRouter(t, (attempt, response) => {
+    order.push(attempt);
+    if (attempt === 1) {
+      response.writeHead(400).end('No route');
+    } else if (attempt === 2) {
+      sendRoute(response, [[10.4, 51.8, 500], [10.7, 51.85, 600]], 4000, 360);
+    } else {
+      sendRoute(response, [[10.6, 51.8, 500], [10.66, 51.81, 570], [10.7, 51.85, 600]], 4000, 360);
+    }
+  });
+
+  const route = (await plan()).find(item => item.stampCount === 2);
+  assert.ok(route);
+  assert.deepEqual(order, [1, 2, 'google', 3]);
+  assert.deepEqual(requests.map(({ searchParams }) => [
+    searchParams.get('profile'), searchParams.get('profile:use_offroad'), searchParams.get('lonlats'),
+  ]), [
+    ['car-fast', null, '10.6,51.8|10.7,51.85'],
+    ['car-fast', '1', '10.6,51.8|10.7,51.85'],
+    ['car-fast', '1', '10.6,51.8|10.65,51.83|10.7,51.85'],
+  ]);
+  const drive = route.path.find(({ travelTime }) => travelTime.travelMode === 'drive').travelTime;
+  assert.equal(Number(drive.durationSeconds), 360);
+  assert.equal(drive.positionString, '10.6;51.8;0;10.66;51.81;0;10.7;51.85;0');
+  const [usage] = await SELECT.from('hwb.db.GoogleMapsUsage');
+  assert.equal(Number(usage.requests), 1);
 });
 
 test('existing segments stay as they are and a repeated search needs no request', async () => {

@@ -1,16 +1,20 @@
 const assert = require('node:assert/strict');
 const { before, beforeEach, test } = require('node:test');
 const cds = require('@sap/cds/lib');
+const { fakeBRouter, sendRoute } = require('./fixtures/brouter-server');
 
 // Google is always mocked: these tests must never cause real requests.
 const measured = { status: 'OK', results: [{ elevation: 500 }, { elevation: 620 }, { elevation: 580 }] };
-const google = { routes: null, elevation: measured, elevationRequests: 0 };
+const google = { routes: null, elevation: measured, elevationRequests: 0, routeRequests: 0 };
 process.env.GOOLGE_MAPS_API_KEY = 'test-only-not-a-real-key';
 require('node-fetch');
 require.cache[require.resolve('node-fetch')].exports = { default: async url => ({
   ok: true,
   json: async () => {
-    if (url.startsWith('https://routes.googleapis.com/')) return { routes: google.routes };
+    if (url.startsWith('https://routes.googleapis.com/')) {
+      google.routeRequests += 1;
+      return { routes: google.routes };
+    }
     google.elevationRequests += 1;
     return google.elevation;
   },
@@ -43,7 +47,7 @@ before(async () => {
 });
 
 const walkingRoute = [{
-  duration: '4860s',
+  duration: '3000s',
   distanceMeters: 5400,
   polyline: { geoJsonLinestring: { coordinates: [[10.5, 51.8], [10.52, 51.82], [10.5, 51.835]] } },
 }];
@@ -52,7 +56,7 @@ const walkingResult = {
 };
 const withoutElevation = { ...walkingResult, elevationGainMeters: null, elevationLossMeters: null };
 
-beforeEach(() => Object.assign(google, { routes: walkingRoute, elevation: measured, elevationRequests: 0 }));
+beforeEach(() => Object.assign(google, { routes: walkingRoute, elevation: measured, elevationRequests: 0, routeRequests: 0 }));
 
 test('a calculated walking route is not marked as straight line', async () => {
   assert.deepEqual(await routeFromPosition(), walkingResult);
@@ -91,4 +95,33 @@ test('a straight line keeps its distance and never requests elevation', async ()
   assert.equal(typeof durationSeconds, 'number');
   assert.deepEqual(rest, { elevationGainMeters: null, elevationLossMeters: null, isStraightLine: true });
   assert.equal(google.elevationRequests, 0);
+});
+
+test('a BRouter walking route uses its elevations and needs no Google key or budget', async t => {
+  const requests = await fakeBRouter(t, (_, response) => {
+    sendRoute(response, [[10.5, 51.8, 500], [10.52, 51.82, 620], [10.5, 51.835, 580]]);
+  });
+  const key = process.env.GOOLGE_MAPS_API_KEY;
+  delete process.env.GOOLGE_MAPS_API_KEY;
+  t.after(() => { process.env.GOOLGE_MAPS_API_KEY = key; });
+
+  const usageBefore = await SELECT.from('hwb.db.GoogleMapsUsage');
+  assert.deepEqual(await routeFromPosition(), walkingResult);
+  assert.equal(google.routeRequests, 0);
+  assert.equal(google.elevationRequests, 0);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].pathname, '/brouter');
+  assert.deepEqual(Object.fromEntries(requests[0].searchParams), {
+    lonlats: '10.5,51.8|10.5,51.835', profile: 'hiking-mountain', nogos: '10.8937735,51.7406935,15',
+    alternativeidx: '0', format: 'geojson',
+  });
+  assert.deepEqual(await SELECT.from('hwb.db.GoogleMapsUsage'), usageBefore);
+});
+
+test('a BRouter connection failure falls back to Google routes and elevation', async t => {
+  const requests = await fakeBRouter(t, (_, response) => response.destroy());
+  assert.deepEqual(await routeFromPosition(), walkingResult);
+  assert.equal(requests.length, 1);
+  assert.equal(google.routeRequests, 1);
+  assert.equal(google.elevationRequests, 1);
 });
