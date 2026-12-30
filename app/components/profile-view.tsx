@@ -19,7 +19,7 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '@/components/safe-area';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { NewsletterConsentCard } from '@/components/newsletter-consent-card';

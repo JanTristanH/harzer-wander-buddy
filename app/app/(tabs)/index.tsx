@@ -39,7 +39,7 @@ import {
   type TextStyle,
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { BookletScanner } from '@/components/booklet-scanner';
 import { RedateVisitsDialog } from '@/components/redate-visits-dialog';

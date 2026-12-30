@@ -53,7 +53,7 @@ import {
 } from 'react-native';
 import Markdown from 'react-native-markdown-display';
 import { GestureDetector, type GestureType, type LegacyComposedGesture } from 'react-native-gesture-handler';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { SectionCard } from '@/components/section-card';
 import { AppColors, OnImage } from '@/constants/theme';

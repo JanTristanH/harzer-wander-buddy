@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 
 import { PageButton } from '@/components/page-shell';
 import { OrDivider, ProviderButtons } from '@/components/provider-buttons';
