@@ -12,7 +12,6 @@ sap.ui.define([
      */
     function (Controller, JSONModel, XMLView, fioriLibrary, MessageToast, Filter, FilterOperator) {
         "use strict";
-        var autocomplete; //inspired by https://github.com/costa-satsati/addressautocomplete/
         var LayoutType = fioriLibrary.LayoutType;
 
         return Controller.extend("hwb.frontendhwb.controller.RoutesInner", {
@@ -285,8 +284,6 @@ sap.ui.define([
                     this.pDialog.open();
                     
                     oView.addDependent(this.pDialog);
-                    this.onAfterRenderingFragment();
-                    
                     // create routing model
                     var oModel = new JSONModel({
                         maxDepth: 15,
@@ -301,9 +298,8 @@ sap.ui.define([
                 }
                 
                 
-                this.byId('idAutocompleteInput').setBusy(false);
+                this.byId('idStartLocation').setBusy(false);
                 this.pDialog.open();
-                this.onAfterRenderingFragment();
             },
 
             onCancel: function () {
@@ -428,8 +424,21 @@ sap.ui.define([
             },
 
             onUseCurrentLocation: function () {
-                this.byId('idAutocompleteInput').setBusy(true);
-                this._geolocate();
+                if (!navigator.geolocation) {
+                    MessageToast.show(this.getText("errorLocatorNotSupported"));
+                    return;
+                }
+                var oInput = this.byId('idStartLocation');
+                oInput.setBusy(true);
+                navigator.geolocation.getCurrentPosition(function (position) {
+                    oInput.setBusy(false);
+                    this.pDialog.getModel().setProperty("/latitudeStart", position.coords.latitude);
+                    this.pDialog.getModel().setProperty("/longitudeStart", position.coords.longitude);
+                    oInput.setValue("Aktueller Standort 📍");
+                }.bind(this), function () {
+                    oInput.setBusy(false);
+                    MessageToast.show(this.getText("errorLocateMe"));
+                }.bind(this));
             },
 
             onButtonCreateTourPress: function (oEvent) {
@@ -455,55 +464,6 @@ sap.ui.define([
                         console.error(oError);
                     }
                 });
-            },
-
-            onAfterRenderingFragment: function () {
-                autocomplete = new google.maps.places.Autocomplete(
-                    (this.byId('idAutocompleteInput').getDomRef('inner')), {
-                    types: ['geocode']
-                });
-                autocomplete.addListener('place_changed', function () {
-                    // Get the place details from the autocomplete object.
-                    var place = autocomplete.getPlace();
-                    this.pDialog.getModel().setProperty("/latitudeStart", place.geometry.location.lat());
-                    this.pDialog.getModel().setProperty("/longitudeStart", place.geometry.location.lng());
-
-                    // // Get each component of the address from the place details
-                    // // and fill the corresponding field on the form.
-                    // addressModel = this.getView().getModel("addressModel");
-                    // for (var i = 0; i < place.address_components.length; i++) {
-                    //     var addressType = place.address_components[i].types[0];
-                    //     if (addressMapping[addressType]) {
-                    //         var val = place.address_components[i]["short_name"];
-                    //         addressModel.setProperty("/"+addressMapping[addressType],val);
-                    //     }
-                    // }
-                }.bind(this));
-                // this._geolocate();
-            },
-
-            /** 
-             * Private method to prompt for location
-             * @constructor 
-             */
-            _geolocate: function () {
-                if (navigator.geolocation) {
-                    navigator.geolocation.getCurrentPosition(function (position) {
-                        this.byId('idAutocompleteInput').setBusy(false);
-                        var geolocation = {
-                            lat: position.coords.latitude,
-                            lng: position.coords.longitude
-                        };
-                        var circle = new google.maps.Circle({
-                            center: geolocation,
-                            radius: position.coords.accuracy
-                        });
-                        autocomplete.setBounds(circle.getBounds());
-                        this.pDialog.getModel().setProperty("/latitudeStart", geolocation.lat);
-                        this.pDialog.getModel().setProperty("/longitudeStart", geolocation.lng);
-                        this.byId('idAutocompleteInput').setValue("Aktueller Standort 📍")
-                    }.bind(this));
-                }
             }
         });
     });

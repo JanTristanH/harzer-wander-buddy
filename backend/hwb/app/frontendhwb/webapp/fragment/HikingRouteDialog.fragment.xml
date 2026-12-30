@@ -51,10 +51,9 @@
                             </f:fields>
                         </f:FormElement>
 
-                        <f:FormElement label="{i18n>StartAddress}">
+                        <f:FormElement label="{i18n>StartLocation}">
                             <f:fields>
-                                <Input id="idAutocompleteInput"
-                                    placeholder="{i18n>StartEnteringAddress}" />
+                                <Input id="idStartLocation" editable="false" />
                                 </f:fields>
                         </f:FormElement>
                         <f:FormElement label="">
