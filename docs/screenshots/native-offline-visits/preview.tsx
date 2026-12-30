@@ -6,7 +6,7 @@ import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { OfflineVisitStatusContent } from '../../../app/components/offline-visit-status';
 import type { OfflineVisit } from '../../../app/lib/offline-visit-queue';
 import type { OfflineNote } from '../../../app/lib/offline-note-queue';
-import locationImage from '../../../backend/hwb/app/frontendhwb/webapp/images/placeholder/LocationPlaceholder.jpg';
+import locationImage from './LocationPlaceholder.jpg';
 
 const state = new URLSearchParams(window.location.search).get('state');
 const failed = state === 'failed';
