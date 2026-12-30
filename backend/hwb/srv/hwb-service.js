@@ -984,8 +984,8 @@ async function handleTourByPOIList(req, options = { persist: true }) {
 
     let travelMode = (toPoi.type === "parking" && fromPoi.type === "parking") ? "drive" : "walk";
     let calculatedTravelTime = await getTravelTimes(fromPoi, [toPoi], travelMode, routeBudget);
+    if (routeBudget.failure) throw routeBudget.failure;
     calculatedTravelTime = calculatedTravelTime[0];
-    if (!calculatedTravelTime && routeBudget.failure) throw routeBudget.failure;
     // Add the calculated travel time to the array of needed travel times
     if (calculatedTravelTime) {
       aNeededTravelTimes.push(calculatedTravelTime);
