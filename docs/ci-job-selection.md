@@ -39,7 +39,7 @@ Bekannte Dokumentation: Markdown unter `docs/` und `founder/`, statische Medien/
 | `app/__tests__/**`, `app/jest.config.js`, `app/jest.setup.js` | – | – | ✓ | – | – | – |
 | `backend/hwb/test/**` | – | ✓ | – | – | – | – |
 | `app/app/(tabs)/map.tsx`, App-Lockfile oder App-Skripte | ✓ | – | ✓ | – | ✓ | ✓ |
-| `backend/hwb/srv/service.cds`, Backend-Lockfile oder UI5 im Backend | ✓ | ✓ | – | – | – | ✓ |
+| `backend/hwb/srv/service.cds`, Backend-Lockfile oder statische Dateien unter `backend/hwb/app` | ✓ | ✓ | – | – | – | ✓ |
 | `scripts/prepare-promotion-pr.cjs` (generell scripts/, außer statischem Builder) | – | – | – | ✓ | – | ✓ |
 | `scripts/build-static-website.mjs` | – | – | – | – | ✓ | – |
 | `.agents/skills/hwb-sites-preview/scripts/prepare-preview.mjs` | – | – | – | – | ✓ | – |

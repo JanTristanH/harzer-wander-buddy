@@ -15,7 +15,6 @@ test('framing protection covers static files, SPA fallback, CAP and errors', asy
     ['/legal/content', 'GET'],
     // Public static files are served before authentication.
     ['/app/pbc/manifest.json', 'GET'],
-    ['/app/frontendhwb/webapp/index.html', 'GET'],
     // Exercise both direct static paths and the extensionless SPA fallback.
     ['/app/rnweb/index.html', 'GET'],
     ['/app/rnweb/stamps/frame-protection-test', 'GET'],
@@ -40,7 +39,7 @@ test('framing protection covers static files, SPA fallback, CAP and errors', asy
     }
     // Release web assets are optional in a source-only checkout; error responses
     // must retain X-Frame-Options too (Express owns the CSP on error pages).
-    if (!path.startsWith('/app/rnweb/') && !path.startsWith('/app/frontendhwb/') && path !== '/does-not-exist.html') {
+    if (!path.startsWith('/app/rnweb/') && path !== '/does-not-exist.html') {
       assert.equal(response.status, 200, path);
     }
     if (path === '/' || path === '/app/pbc/einladung/') {
@@ -48,5 +47,14 @@ test('framing protection covers static files, SPA fallback, CAP and errors', asy
       assert.match(html, /http-equiv="refresh"/);
       assert.doesNotMatch(html, /<script/);
     } else await response.arrayBuffer();
+  }
+});
+
+test('old UI5 addresses redirect to the web app start page', async () => {
+  for (const path of ['/app/frontendhwb', '/app/frontendhwb/webapp/index.html?x=1', '/app/frontendhwb/dist/index.html', '/frontendhwb/webapp/index.html']) {
+    const response = await fetch(`${server.url}${path}`, { redirect: 'manual' });
+    assert.equal(response.status, 302, path);
+    assert.equal(response.headers.get('location'), '/app/rnweb/', path);
+    assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN', path);
   }
 });
