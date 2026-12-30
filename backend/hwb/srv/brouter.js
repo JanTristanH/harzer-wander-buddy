@@ -23,7 +23,8 @@ async function fetchBRouterRoute(baseUrl, points, { walk, offroad, signal }) {
   request.searchParams.set('alternativeidx', '0');
   request.searchParams.set('format', 'geojson');
   if (walk) request.searchParams.set('nogos', WALKING_NOGO);
-  if (offroad) request.searchParams.set('profile:use_offroad', '1');
+  // BRouter does not decode parameter names, so the colon must stay as it is.
+  if (offroad) request.search += '&profile:use_offroad=1';
 
   const requestTimeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, requestTimeout]) : requestTimeout;

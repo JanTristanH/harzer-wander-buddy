@@ -140,8 +140,8 @@ test('a missed direct drive retries with off-road routing and then Google waypoi
   const route = (await plan()).find(item => item.stampCount === 2);
   assert.ok(route);
   assert.deepEqual(order, [1, 2, 'google', 3]);
-  assert.deepEqual(requests.map(({ searchParams }) => [
-    searchParams.get('profile'), searchParams.get('profile:use_offroad'), searchParams.get('lonlats'),
+  assert.deepEqual(requests.map(({ search, searchParams }) => [ // BRouter needs the raw colon
+    searchParams.get('profile'), search.match(/&profile:use_offroad=(\d)/)?.[1] ?? null, searchParams.get('lonlats'),
   ]), [
     ['car-fast', null, '10.6,51.8|10.7,51.85'],
     ['car-fast', '1', '10.6,51.8|10.7,51.85'],
