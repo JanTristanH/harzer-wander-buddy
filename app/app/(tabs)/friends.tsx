@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { type SharedValue } from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { EmptyState } from '@/components/empty-state';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';

@@ -12,7 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '@/components/safe-area';
 import { BadgeButton, useBadgeStyles } from '@/components/badge-ui';
 import type { UploadableImage } from '@/lib/image-upload';
 import {

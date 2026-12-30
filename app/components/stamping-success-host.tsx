@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchStampingFeedback } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
