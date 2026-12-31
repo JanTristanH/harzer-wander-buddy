@@ -118,7 +118,8 @@ export function createExpoConfig(
     },
     android: {
       ...baseConfig.android,
-      ...(previewPr ? { package: `${baseConfig.android?.package}.preview.pr${previewPr}` } : {}),
+      // The domain only confirms the released package.
+      ...(previewPr ? { package: `${baseConfig.android?.package}.preview.pr${previewPr}`, intentFilters: [] } : {}),
       config: {
         ...(baseConfig.android?.config ?? {}),
         ...(androidGoogleMapsApiKey
