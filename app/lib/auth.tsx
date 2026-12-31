@@ -24,6 +24,7 @@ import {
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
 import { queryClient } from '@/lib/query-client';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
+import { isAuthCallback, isUnconfirmedDomain, nativeRedirects } from '@/lib/auth-redirect';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
 import { requestGoogleCredential } from '@/lib/google-sign-in';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
@@ -31,7 +32,7 @@ import { usePendingProfile, type PendingProfile } from '@/lib/pending-profile';
 import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
 import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
-import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
+import { exchangeAuthCode, getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
 const SCOPE_PROFILE_WAIT_MS = 5_000;
 const CONFIRMATION_COOLDOWN_MS = 90_000;
@@ -321,9 +322,11 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const profileReloads = useRef(0);
   const missing = getMissingConfig();
   const configError = missing.length ? `Anmeldung konfigurieren: ${missing.join(', ')}` : null;
-  const redirectUri = Platform.OS === 'web'
-    ? `${typeof window !== 'undefined' ? window.location.origin : ''}${Constants.expoConfig?.experiments?.baseUrl || ''}/auth/callback`
-    : AuthSession.makeRedirectUri({ scheme: 'harzerwanderbuddyapp', path: 'auth/callback' });
+  const native = Platform.OS === 'web' ? null
+    : nativeRedirects(AuthSession.makeRedirectUri({ scheme: 'harzerwanderbuddyapp', path: 'auth/callback' }), appConfig.backendUrl);
+  const schemeUri = native?.scheme;
+  const redirectUri = native?.email
+    ?? `${typeof window !== 'undefined' ? window.location.origin : ''}${Constants.expoConfig?.experiments?.baseUrl || ''}/auth/callback`;
   const clearCaches = useCallback(async () => {
     clearVerifiedAuthScopes();
     try {
@@ -463,8 +466,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const callback = useCallback(async (url: string) => {
     try {
       const target = new URL(url);
-      const expected = new URL(redirectUri);
-      if (target.protocol !== expected.protocol || target.host !== expected.host || target.pathname !== expected.pathname) return false;
+      if (!isAuthCallback(target, schemeUri ? [redirectUri, schemeUri] : [redirectUri])) return false;
       if (target.searchParams.has('error')) { setError('Anmeldung wurde abgebrochen oder der Link ist abgelaufen.'); return false; }
       const code = target.searchParams.get('code');
       if (!code) return false;
@@ -472,15 +474,17 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       if (existing) return await existing;
       const exchange = (async () => {
       signedOut.current = false;
-      const { data, error } = await getSupabase().auth.exchangeCodeForSession(code);
+      const { data, error } = await exchangeAuthCode(code);
       if (Platform.OS === 'web') window.history.replaceState({}, '', target.pathname);
       if (error) { setError('Der Anmeldelink ist abgelaufen oder gehört zu einem anderen Gerät. Bitte neu anfordern.'); return false; }
+      // A foreign link may have left an error before the right one arrived.
+      setError(null);
       await applySession(data.session); return true;
       })();
       exchanges.current.set(code, exchange);
       return await exchange;
     } catch { setError('Anmeldelink konnte nicht verarbeitet werden. Bitte erneut anfordern.'); return false; }
-  }, [redirectUri, applySession]);
+  }, [redirectUri, schemeUri, applySession]);
   useEffect(() => {
     if (isRestoringQueries) return;
     if (configError) { void clearCaches(); finishStart(); return; }
@@ -722,13 +726,16 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
           return;
         }
       }
-      const { data, error } = await getSupabase().auth.signInWithOAuth({ provider: provider as Provider,
-        options: { redirectTo: redirectUri, skipBrowserRedirect: Platform.OS !== 'web' } });
-      if (error) throw error;
-      if (Platform.OS !== 'web' && data.url) {
-        const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUri);
-        if (result.type === 'success') await callback(result.url);
-      }
+      const openBrowser = async (redirectTo: string) => {
+        const { data, error } = await getSupabase().auth.signInWithOAuth({ provider: provider as Provider,
+          options: { redirectTo, skipBrowserRedirect: Platform.OS !== 'web' } });
+        if (error) throw error;
+        return Platform.OS !== 'web' && data.url
+          ? WebBrowser.openAuthSessionAsync(data.url, redirectTo, { preferUniversalLinks: true }) : null;
+      };
+      let result = await openBrowser(native?.browser ?? redirectUri);
+      if (native && isUnconfirmedDomain(result)) result = await openBrowser(native.scheme);
+      if (result?.type === 'success') await callback(result.url);
     }),
     completeWebRedirectAuth: () => Platform.OS === 'web' ? callback(window.location.href) : Promise.resolve(false),
     getValidAccessToken, preloadCurrentUserProfile,

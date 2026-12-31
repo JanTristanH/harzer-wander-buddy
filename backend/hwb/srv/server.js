@@ -226,6 +226,7 @@ cds.on("bootstrap", (app) => {
   require('./legal-content').registerLegalRoutes(app, mobileCors);
   require('./tour-preview-route').registerTourPreviewRoute(app);
   require('./admin-digest').registerAdminDigestRoute(app);
+  require('./app-links').registerAppLinkRoutes(app);
   // ✅ Serve manifest.json publicly before authentication middleware
   app.use(
     "/app/pbc",

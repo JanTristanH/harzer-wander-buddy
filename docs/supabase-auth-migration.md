@@ -202,7 +202,8 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
 - [ ] URL Configuration: Site URL der jeweiligen Web-App; exakte Redirect-Allowlist
   `https://<staging-host>/app/rnweb/auth/callback`, Produktionsentsprechung erst bei
   Freigabe, lokal `http://localhost:4004/app/rnweb/auth/callback`, native
-  `harzerwanderbuddyapp://auth/callback`. Keine allgemeinen Wildcards. Provider
+  `harzerwanderbuddyapp://auth/callback` und in der Produktion zusätzlich
+  `https://app.harzer-wander-buddy.de/auth/callback` ([Rücksprung in die App](app-links.md)). Keine allgemeinen Wildcards. Provider
   erhält als OAuth-Callback `https://<project>/auth/v1/callback`.
 - [ ] CAP-Schema einschließlich AuthIdentities (unique internalId),
   AccountDeletions.provider und PR-63-lastAttemptAt in Staging migrieren; keine

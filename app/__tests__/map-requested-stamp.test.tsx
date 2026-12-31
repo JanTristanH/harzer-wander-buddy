@@ -16,6 +16,7 @@ let mockPlaceholder = false;
 let mockIsOnline = true;
 let mockMapPadding: object | undefined;
 let mockRegionChange: ((region: object) => void) | undefined;
+let mockRegionChangeComplete: ((region: object) => void) | undefined;
 let mockParams: { stampId?: string; parkingId?: string; mapRequest?: string } = {};
 
 jest.mock('expo-router', () => ({
@@ -33,10 +34,11 @@ jest.mock('@tanstack/react-query', () => ({
 jest.mock('@/components/maps/map-primitives', () => {
   const mockReact = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
-  const MockMap = mockReact.forwardRef(({ children, mapPadding, onMapReady, onRegionChange }: { children?: React.ReactNode; mapPadding?: object; onMapReady?: () => void; onRegionChange?: (region: object) => void }, ref: React.Ref<unknown>) => {
+  const MockMap = mockReact.forwardRef(({ children, mapPadding, onMapReady, onRegionChange, onRegionChangeComplete }: { children?: React.ReactNode; mapPadding?: object; onMapReady?: () => void; onRegionChange?: (region: object) => void; onRegionChangeComplete?: (region: object) => void }, ref: React.Ref<unknown>) => {
     mockReact.useImperativeHandle(ref, () => ({ animateToRegion: mockAnimateToRegion, fitToCoordinates: mockFitToCoordinates }));
     mockMapPadding = mapPadding;
     mockRegionChange = onRegionChange;
+    mockRegionChangeComplete = onRegionChangeComplete;
     const initialOnReady = mockReact.useRef(onMapReady);
     mockReact.useEffect(() => initialOnReady.current?.(), []);
     return <View>{children}</View>;
@@ -54,6 +56,7 @@ jest.mock('@/lib/auth', () => {
 });
 jest.mock('@/lib/auth-actions', () => ({ useRequireSignInAction: () => jest.fn() }));
 jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({ data: undefined }) }));
+jest.mock('@/lib/map-resume', () => ({ getLastMapRegion: () => null, rememberMapRegion: jest.fn() }));
 jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: (event: string) => mockHaptic(event) }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOnline: mockIsOnline }) }));
 jest.mock('@/lib/hiking-group', () => ({ useHikingGroup: () => mockGroup }));
@@ -121,6 +124,7 @@ describe('Map jump to a requested stamp', () => {
     mockParams = { parkingId: 'mill', mapRequest: '1' };
     const view = await render(<MapScreen />);
     const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    await act(async () => mockRegionChangeComplete!({ latitude: 51.8, longitude: 10.4, latitudeDelta: 0.05, longitudeDelta: 0.05 }));
     await act(async () => mockRegionChange!({ latitude: 51.5, longitude: 10.1, latitudeDelta: 0.05, longitudeDelta: 0.05 }));
     later.mockRestore();
     expect(await screen.findByLabelText(/Auswahl erweitern$/)).toBeTruthy();
@@ -128,6 +132,41 @@ describe('Map jump to a requested stamp', () => {
     await view.rerender(<MapScreen />);
     expect(screen.queryByLabelText(/Auswahl erweitern$/)).toBeNull();
     expect(screen.getByLabelText(/Details öffnen$/)).toBeTruthy();
+  });
+
+  describe('open sheet while the map moves', () => {
+    const farOut = { latitude: 51.93, longitude: 10.12, latitudeDelta: 1.46, longitudeDelta: 1.2 };
+    let now: jest.SpyInstance;
+    const settle = (region: object) => act(async () => mockRegionChangeComplete!(region));
+    const move = (region: object) => act(async () => mockRegionChange!(region));
+    const isCompact = () => screen.queryByLabelText(/Auswahl erweitern$/) !== null;
+
+    beforeEach(async () => {
+      now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      mockParams = { stampId: 'herzweg' };
+      await render(<MapScreen />);
+    });
+    afterEach(() => now.mockRestore());
+
+    it('stays open until a slow camera move has settled, then folds when the map is panned', async () => {
+      now.mockReturnValue(1_000_551);
+      // The stamp sits at the edge of the old view, so the camera leaves that view.
+      await move({ latitude: 51.75, longitude: 10.9, latitudeDelta: 0.95, longitudeDelta: 0.78 });
+      expect(isCompact()).toBe(false);
+      const target = { latitude: 51.8, longitude: 10.45, latitudeDelta: 0.1, longitudeDelta: 0.08 };
+      await settle(target);
+      await move({ ...target, longitude: 10.46 });
+      expect(isCompact()).toBe(true);
+    });
+
+    it('stays open when zooming in beside the center, but folds when the view leaves the old one', async () => {
+      await settle(farOut);
+      now.mockReturnValue(1_060_000);
+      await move({ latitude: 52.35, longitude: 9.75, latitudeDelta: 0.49, longitudeDelta: 0.4 });
+      expect(isCompact()).toBe(false);
+      await move({ latitude: 52.35, longitude: 9.6, latitudeDelta: 0.49, longitudeDelta: 0.4 });
+      expect(isCompact()).toBe(true);
+    });
   });
 
   it('answers zooming and locating with a light vibration', async () => {
