@@ -189,6 +189,8 @@ const NORTH_HEADING_EPSILON = 2;
 const FLAT_PITCH_EPSILON = 2;
 const PROGRAMMATIC_SELECTION_MOVE_SUPPRESS_MS = 420;
 const PROGRAMMATIC_AUTOZOOM_SUPPRESS_MS = 900;
+/** Longest wait for a camera move to settle. Moves that change nothing may never report an end. */
+const PROGRAMMATIC_MOVE_MAX_MS = 3000;
 const SHEET_COMPACT_CENTER_SHIFT_RATIO = 0.035;
 const SHEET_COMPACT_MIN_CENTER_SHIFT_DEGREES = 0.00012;
 const MARKER_ANCHOR = { x: 0.5, y: 1 };
@@ -769,6 +771,7 @@ export default function MapScreen() {
   const [topControlsHeight, setTopControlsHeight] = useState(MAP_TOP_CONTROLS_HEIGHT);
   const [nearestRouteMetrics, setNearestRouteMetrics] = useState<RouteMetrics | null>(null);
   const suppressSheetCompactUntilRef = useRef(0);
+  const cameraMoveUntilRef = useRef(0);
   const stampMarkerBuildDurationMsRef = useRef(0);
   const parkingMarkerBuildDurationMsRef = useRef(0);
   const longTaskCountRef = useRef(0);
@@ -785,6 +788,8 @@ export default function MapScreen() {
   const suppressSelectionSheetCompactionForProgrammaticMove = useCallback(
     (durationMs: number) => {
       suppressSheetCompactUntilRef.current = Date.now() + durationMs;
+      // A move across a large map can start late and outlast its duration; it ends when the region settles.
+      cameraMoveUntilRef.current = Date.now() + PROGRAMMATIC_MOVE_MAX_MS;
     },
     []
   );
@@ -2197,6 +2202,7 @@ export default function MapScreen() {
   }, [focusItemOnMap, isMapReady, parkingItems, parkingRequest, requestedParkingId]);
 
   const handleRegionChangeComplete = useCallback((nextRegion: Region) => {
+    cameraMoveUntilRef.current = 0;
     updateMapRegion(nextRegion);
     checkViewport(nextRegion);
     void syncMapOrientation();
@@ -2218,18 +2224,20 @@ export default function MapScreen() {
       return;
     }
 
-    if (Date.now() < suppressSheetCompactUntilRef.current) {
+    if (Date.now() < Math.max(suppressSheetCompactUntilRef.current, cameraMoveUntilRef.current)) {
       return;
     }
 
+    // Zooming in around a point beside the center moves the center too. As long as the new view stays
+    // inside the settled one, nobody panned the map away.
     const latitudeThreshold = Math.max(
       SHEET_COMPACT_MIN_CENTER_SHIFT_DEGREES,
       nextRegion.latitudeDelta * SHEET_COMPACT_CENTER_SHIFT_RATIO
-    );
+    ) + Math.max(0, regionRef.current.latitudeDelta - nextRegion.latitudeDelta) / 2;
     const longitudeThreshold = Math.max(
       SHEET_COMPACT_MIN_CENTER_SHIFT_DEGREES,
       nextRegion.longitudeDelta * SHEET_COMPACT_CENTER_SHIFT_RATIO
-    );
+    ) + Math.max(0, regionRef.current.longitudeDelta - nextRegion.longitudeDelta) / 2;
     const hasMeaningfulCenterShift =
       Math.abs(nextRegion.latitude - regionRef.current.latitude) > latitudeThreshold ||
       Math.abs(nextRegion.longitude - regionRef.current.longitude) > longitudeThreshold;
