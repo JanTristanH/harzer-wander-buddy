@@ -954,7 +954,8 @@ describe("Premium", () => {
     await render(<AutomaticTourScreen />);
     await openStepTwo();
     expect(screen.getByRole("button", { name: "Touren finden" })).toBeEnabled();
-    expect(screen.queryByText(/Du hast deine 5/)).toBeNull();
+    expect(screen.getByText("Premium kann gerade nicht geprüft werden.")).toBeTruthy();
+    expect(screen.queryByText(/Du hast deine 5|kostenlosen Berechnungen/)).toBeNull();
   });
 
   test.each<[string, PremiumStatus | undefined]>([
@@ -976,7 +977,7 @@ describe("Premium", () => {
     mockPremium = free;
     withoutApproach();
     await render(<TourProposalScreen />);
-    expect(screen.getByText(approachNote)).toHaveTextContent(/am Parkplatz „Parkplatz am Wald“/);
+    expect(screen.getByText(approachNote)).toHaveTextContent(/Start und Ziel der Runde: Parkplatz am Wald\./);
     expect(screen.getByRole("link", { name: "Mehr zu Premium" })).toBeTruthy();
   });
 

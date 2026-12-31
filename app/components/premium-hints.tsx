@@ -23,6 +23,8 @@ export const isQuotaUsedUp = (status?: PremiumStatus) =>
 export function SearchQuotaNote({ status }: { status?: PremiumStatus }) {
   const styles = useStyles();
   if (!status?.enabled || status.premium || status.remaining == null) return null;
+  // Maybe a paid account: neither count nor advertise.
+  if (status.unconfirmed) return <Text style={[styles.note, styles.text]}>Premium kann gerade nicht geprüft werden.</Text>;
   return (
     <View style={styles.note}>
       <Text style={styles.text}>
@@ -44,7 +46,7 @@ export function ApproachNote({ parkingName }: { parkingName?: string }) {
   return (
     <View style={styles.note}>
       <Text style={styles.text}>
-        {`Die Runde beginnt und endet am Parkplatz${parkingName ? ` „${parkingName}“` : ''}. Mit Premium siehst du auch die Autofahrt ab deinem Standort und zurück.`}
+        {`Start und Ziel der Runde: ${parkingName ?? 'der nächste passende Parkplatz'}. Mit Premium siehst du auch die Autofahrt ab deinem Standort und zurück.`}
       </Text>
       <PremiumLink label="Mehr zu Premium" />
     </View>
