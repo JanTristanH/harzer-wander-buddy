@@ -118,8 +118,22 @@ gh pr list --base develop --head main --state open
 ## 7. Abschluss
 
 - Hilfs-Worktrees und lokale Hilfsbranches entfernen (`git worktree remove --force <pfad>`, `git branch -D <branch>`).
-- Native Builds werden nie automatisch gestartet. Bei neuer Runtime **Native Build** manuell auf `main` anstoßen (siehe `docs/releases.md`); nur erwähnen, nicht selbst starten. Das gilt auch für den Upload in den geschlossenen Test bei Google Play (`play_closed_test`) und zu TestFlight (`testflight`). Beide zusammen gehen in einem Lauf mit Plattform `all`.
+- Native Builds werden nie automatisch gestartet und nie vom Agenten: nur erwähnen, siehe „Nächster App-Build“.
 - Dem Nutzer berichten: veröffentlichte Versionen, gemergte PRs, aufgetretene Probleme und offene Punkte.
+
+### Nächster App-Build
+
+Im Bericht sagen, ob sich ein Build lohnt, und den Befehl mitgeben. Nötig ist er bei neuer Runtime oder wenn Tester die App-Änderungen über die Stores bekommen sollen. Ändert der Release nur CI, Doku oder Backend, davon abraten.
+
+```bash
+gh workflow run native-build.yml --repo JanTristanH/harzer-wander-buddy --ref main \
+  -f platform=all -f profile=production -f play_closed_test=true -f testflight=true
+```
+
+- Nur eine Plattform: `platform=android` mit `play_closed_test` oder `platform=ios` mit `testflight`, die andere Option weglassen. Vorher muss der Google-Cloud-Build des Backends für den `main`-Commit erfolgreich sein, sonst bricht der Workflow ab.
+- Hat der Nutzer gestartet und bittet um Kontrolle: Lauf und Meldungen mit `gh run view <run-id>` lesen. Bei iOS außerdem in `app` nach `npm ci` mit `npx eas-cli@latest workflow:runs --workflow testflight.yml` prüfen, ob der EAS-Workflow „TestFlight“ für genau diesen Upload lief (Startzeit nach dem Upload, nicht manuell ausgelöst) und erfolgreich war; er gibt den Build an „Extern“ und reicht ihn zur Beta-Prüfung ein.
+- War der iOS-Upload erfolgreich, aber dieser Lauf fehlt oder scheitert: nicht neu bauen; der Nutzer fügt den Build in App Store Connect unter **TestFlight → Extern → Builds** hinzu und reicht ihn zur Beta-Prüfung ein.
+- Nach dem ersten echten Lauf den Stand „noch nicht live getestet“ in `docs/releases.md` anpassen.
 
 ## Hotfixes
 
