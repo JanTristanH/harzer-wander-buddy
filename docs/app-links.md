@@ -43,8 +43,9 @@ Die App nimmt immer beide Adressen an. Hat das Handy die Domain noch nicht best�
 
    `harzerwanderbuddyapp://auth/callback` und die Web-Adresse stehen lassen.
 3. **Apple Developer → Identifiers** → `de.nordpfadsolutions.harzerwanderbuddy` → *Associated Domains* einschalten.
-   Bestehende Provisioning-Profile enthalten diese Berechtigung nicht und müssen neu erzeugt werden
-   (`npx eas-cli@latest credentials --platform ios`, Profile `production` und `preview`). Sonst scheitert der iOS-Build an der Signatur.
+   Dafür ist eine Anmeldung bei Apple nötig, der CI-Build schaltet sie nicht selbst ein. Das bisherige Store-Profil wird
+   dadurch ungültig. Der nächste CI-Build erneuert es mit dem bei EAS hinterlegten App-Store-Connect-Schlüssel.
+   Klappt das nicht: `npx eas-cli@latest credentials --platform ios`, Profil `production`.
 4. **Neue Builds** für iOS und Android erstellen. Ein OTA-Update reicht nicht.
 
 Apple liest die Datei über ein eigenes CDN, das neue Dateien innerhalb von 24 Stunden abholt. Deshalb erst das Backend
