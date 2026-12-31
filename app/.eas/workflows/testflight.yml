@@ -1,21 +1,19 @@
-# Uploads a finished iOS build to TestFlight. Started by .github/workflows/native-build.yml.
+# Gives every iOS build uploaded to App Store Connect to the external TestFlight group.
+# Only runs once Expo is connected to App Store Connect and GitHub (docs/releases.md).
+# The upload itself is done by .github/workflows/native-build.yml: a job with build_id needs a paid Expo plan.
 name: TestFlight
 
 on:
-  workflow_dispatch:
-    inputs:
-      build_id:
-        type: string
-        required: true
-        description: ID of the finished iOS production build on EAS
+  app_store_connect:
+    build_upload:
+      states: [complete]
 
 jobs:
   testflight:
-    name: Upload and distribute to testers
+    name: Distribute to external testers
     type: testflight
     params:
-      build_id: ${{ inputs.build_id }}
-      profile: production
+      asc_build_id: ${{ app_store_connect.build_upload.build.id }}
       # Internal groups with automatic distribution receive the build anyway.
       external_groups: ['Extern']
       # External testers only get a build after Apple's Beta App Review.
