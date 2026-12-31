@@ -27,6 +27,7 @@ import {
 import { OFFLINE_REFRESH_MESSAGE } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
 import { usePendingNoticeBadge, useProfileOverviewQuery, useStampBookletsQuery } from '@/lib/queries';
+import { formatPassEnd, usePremiumStatus } from '@/lib/premium';
 import { friendProgressText, stampListCounts } from '@/lib/stamp-progress';
 
 type StampFilter = 'visited' | 'missing' | 'all';
@@ -58,6 +59,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
   const [hapticStrength, setHapticStrength] = useState<HapticStrength>(DEFAULT_HAPTIC_STRENGTH);
   const { data, error, isFetching, isPending, isPlaceholderData, refetch } = useProfileOverviewQuery();
   const { data: booklets } = useStampBookletsQuery();
+  const { data: premium } = usePremiumStatus();
   const primaryBooklet = booklets && booklets.length > 1 ? booklets.find((booklet) => booklet.isPrimary) : undefined;
   const blockingError = !data ? error : null;
 
@@ -199,6 +201,10 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
         { key: 'theme-booklets', tab: 'stamps' as const, icon: 'book-open' as const, label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
         // Most people have one booklet: offered last and marked as optional.
         ...(primaryBooklet ? [] : [bookletsButton]),
+        ...(premium?.enabled ? [{ key: 'premium', tab: 'settings' as const, icon: 'compass' as const, label: 'Premium',
+          hint: premium.passExpiresAt ? `Urlaubspass bis ${formatPassEnd(premium.passExpiresAt)}`
+            : premium.premium ? 'Aktiv' : 'Touren ohne Monatslimit und mit Anfahrt',
+          onPress: () => router.push('/premium' as never) }] : []),
         { key: 'privacy', tab: 'settings' as const, icon: 'shield' as const, label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
         { key: 'legal', tab: 'settings' as const, icon: 'file-text' as const, label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
         ...(isAdmin
@@ -248,6 +254,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
   }, [
     activeStampFilter,
     booklets,
+    premium,
     primaryBooklet,
     claims?.name,
     claims?.picture,

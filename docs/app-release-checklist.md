@@ -118,6 +118,20 @@ Für jeden Test Datum, Plattform/Build und Ergebnis im PR ergänzen. Zwei Konten
 - [ ] **Admin-Moderation:** Nur Admin sieht Meldungen und kann Inhalte entfernen/Veröffentlichung einschränken. Profilbild und betroffene Namen bereinigt; moderierte Bilder werden nicht durch neue Auth-Synchronisation wiederhergestellt. Vorher von B abgerufenes A-Bild nach Moderation oder A-Löschung erneut abrufen: HTTP 404, auch bei einer anderen Backend-Instanz. Normale Nutzer haben keinen Zugriff auf die Moderation.
 - [ ] **Web/native Alltag:** iOS und Android auf echten Preview-/Release-Builds: Login/Logout, SSO-Redirect, Deep Links, Profil, Karten, Export, Löschung und Moderationszugang testen. Kleine/große Textgröße, VoiceOver/TalkBack, Tastatur und Tablet prüfen. Release zeigt weder localhost noch Basic-Testauthentifizierung.
 
+## Checkliste: Premium vor dem Einschalten
+
+Premium ist im Code vorhanden und ausgeschaltet. Einrichtung und Verhalten beschreibt [revenuecat.md](revenuecat.md). Reihenfolge einhalten; `PREMIUM_ENABLED=true` ist der letzte Schritt.
+
+- [ ] **Rechtliches klären** (eigene Aufgabe): die in [revenuecat.md](revenuecat.md#was-rechtlich-noch-fehlt) genannten Texte und Angaben.
+- [ ] **Preise beschließen.** 7,99 € pro Jahr und 2,99 € für 14 Tage sind weiterhin Vorschläge.
+- [ ] **Store-Verträge:** Vertrag für bezahlte Apps, Bank- und Steuerangaben in App Store Connect; Zahlungsprofil in der Play Console.
+- [ ] **Produkte anlegen** bei Apple und Google und mit RevenueCat verbinden, mit zwei getrennten Entitlements `premium` und `vacation_pass`.
+- [ ] **Schlüssel setzen:** öffentliche SDK-Schlüssel in der EAS-Umgebung, V2-Schlüssel und Projekt-ID nur im Backend.
+- [ ] **Neue native Builds** für iOS und Android erstellen. Das Kauf-SDK ist nativ, ein OTA-Update reicht nicht.
+- [ ] **Auf Staging mit Sandbox-Käufen prüfen:** die Liste in [revenuecat.md](revenuecat.md#vor-dem-einschalten-prüfen).
+- [ ] **Store-Angaben ergänzen:** Käufe in den Privacy Labels und in Data Safety, Abo-Angaben im Store-Text, Weg zu Premium in den Review Notes.
+- [ ] **Einschalten:** `PREMIUM_ENABLED=true` in Cloud Run. Ausschalten stellt sofort das bisherige Verhalten her.
+
 ## Checkliste: Store und Produktionsfreigabe
 
 - [ ] **Neue native Builds** erstellen, weil Berechtigungen/Native-Dependencies verändert sind; OTA allein genügt nicht. Android zuerst über den [geschlossenen Test bei Google Play](releases.md#android-testrelease-bei-google-play) prüfen. Produktions-EAS-Umgebung auf `EXPO_PUBLIC_BACKEND_URL=https://app.harzer-wander-buddy.de` und SSO prüfen. Android-Maps-Key passend zum Paket/Signatur beschränken. Release Please verwaltet Versionsbumps.

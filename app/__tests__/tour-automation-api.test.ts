@@ -139,3 +139,17 @@ test('guests send the search in the request body without an account', async () =
     global.fetch = originalFetch;
   }
 });
+
+test('a drive left out without Premium is only reported when the server says so', async () => {
+  const originalFetch = global.fetch;
+  const answer = { results: [], searchLimited: false };
+  const fetchMock = jest.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ ...answer, approachRequiresPremium: true }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ ...answer, approachRequiresPremium: null }) });
+  global.fetch = fetchMock as never;
+  try {
+    expect((await calculateHikingRoute('token', parameters)).approachRequiresPremium).toBe(true);
+    expect(await calculateHikingRoute('token', parameters)).not.toHaveProperty('approachRequiresPremium');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});

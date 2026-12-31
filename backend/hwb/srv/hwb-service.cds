@@ -139,6 +139,22 @@ service api @(requires: 'authenticated-user') {
         startParkingDistance : Integer;
         // Null when the nearest starts already gave suitable rounds.
         relaxation           : HikingRouteRelaxation;
+        // Set when the drives from the own position were left out because the account has no Premium.
+        approachRequiresPremium : Boolean;
+    };
+
+    type PremiumStatus {
+        // False while Premium is switched off: everything is unlimited, and no other field is set.
+        enabled        : Boolean;
+        premium        : Boolean;
+        // annual | pass
+        kind           : String;
+        passExpiresAt  : Timestamp;
+        // RevenueCat gave no answer, and the account has no confirmed access.
+        unconfirmed    : Boolean;
+        purchasesReady : Boolean;
+        limit          : Integer;
+        remaining      : Integer;
     };
 
     type PlaceSearchResult {
@@ -249,6 +265,8 @@ service api @(requires: 'authenticated-user') {
 
     @requires: 'admin'
     action   DeleteSpotWithRoutes(SpotId : UUID)                       returns String;
+
+    function getPremiumStatus()                                        returns PremiumStatus;
 
     // An action, so that the search parameters travel in the request body.
     action   searchHikingRoutes(maxDepth : Integer,

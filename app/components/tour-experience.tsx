@@ -45,6 +45,8 @@ type Props = {
   parametersDisabled?: boolean;
   parametersLabel?: string;
   description?: string;
+  /** Rendered below the description. */
+  note?: React.ReactNode;
   secondaryLabel?: string;
   onSecondary?: () => void;
 };
@@ -52,7 +54,7 @@ type Props = {
 export function TourExperience({
   route, points, title, creator, index = 0, total = 1, onSelect, primaryLabel, onPrimary,
   busy, disabled, error, notification, onParameters, parametersDisabled, parametersLabel = 'Parameter ändern',
-  secondaryLabel, onSecondary, description,
+  secondaryLabel, onSecondary, description, note,
 }: Props) {
   const styles = useStyles();
   const router = useRouter();
@@ -125,6 +127,7 @@ export function TourExperience({
       {trip && <Text style={styles.body}>{trip}</Text>}
       <RouteSourceNote sources={[trip ? 'osm' : undefined, ...route.path.map((entry) => entry.travelTime?.source)]} />
       {description && <Text style={styles.body}>{description}</Text>}
+      {note}
       <Text accessibilityRole="header" style={styles.section}>Stationen</Text>
       {stops.map((entry, position) => {
         const { point } = entry;

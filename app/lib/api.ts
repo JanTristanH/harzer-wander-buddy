@@ -719,6 +719,21 @@ export type HikingRouteCalculationResponse = {
   startParkingDistance: number | null;
   // Null when the unrelaxed search already found rounds.
   relaxation?: HikingRouteRelaxation | null;
+  /** The server left out the drives from the own position, because the account has no Premium. */
+  approachRequiresPremium?: boolean;
+};
+
+export type PremiumStatus = {
+  /** False while Premium is switched off; no other field is set then. */
+  enabled: boolean;
+  premium?: boolean | null;
+  kind?: 'annual' | 'pass' | null;
+  passExpiresAt?: string | null;
+  /** The store service gave no answer, so an account may have Premium without the server knowing it. */
+  unconfirmed?: boolean | null;
+  purchasesReady?: boolean | null;
+  limit?: number | null;
+  remaining?: number | null;
 };
 
 export type PointOfInterest = {
@@ -2848,6 +2863,7 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
     searchLimited: value.searchLimited === true,
     startParkingDistance: toRoundedNumberOrNull(value.startParkingDistance),
     relaxation: normalizeHikingRouteRelaxation(value.relaxation),
+    ...(value.approachRequiresPremium === true ? { approachRequiresPremium: true } : {}),
     results: rawResults.map((rawResult) => {
       const result = rawResult as Record<string, unknown>;
       const detail = normalizeTourDetailResponse(result);
@@ -3216,6 +3232,11 @@ export async function calculateHikingRoute(accessToken: string, payload: HikingR
     body: JSON.stringify(payload),
   });
   return normalizeHikingRouteCalculationResponse(parseODataFunctionResult(response, 'searchHikingRoutes'));
+}
+
+export async function fetchPremiumStatus(accessToken: string) {
+  const response = await fetchOData<unknown>(accessToken, buildUrl('getPremiumStatus()'));
+  return parseODataFunctionResult<PremiumStatus>(response, 'getPremiumStatus');
 }
 
 export type GuestHikingRouteParameters = Pick<HikingRouteParameters,

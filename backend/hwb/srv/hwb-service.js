@@ -25,6 +25,7 @@ const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 const { brouterUrl, fetchBRouterRoute, routeElevations } = require('./brouter');
 const { isFaster, limited, withLiveWays } = require('./live-ways');
+const { getPremiumStatus, getSearchRights } = require('./premium');
 const { GoogleMapsBudgetExceeded, GoogleMapsUnavailable, configuredLimit, googleMapsApiKey, readGoogleMapsJson,
   reserveGoogleMapsRequest } = require('./google-maps-budget');
 
@@ -128,6 +129,7 @@ module.exports = class api extends cds.ApplicationService {
 
     this.on('getMissingTravelTimesCount', getMissingTravelTimesCount.bind(this))
 
+    this.on('getPremiumStatus', getPremiumStatus)
     this.on('searchHikingRoutes', searchHikingRoutes)
     this.on('getRouteToStampFromPosition', getRouteToStampFromPosition)
 
@@ -1233,12 +1235,17 @@ async function searchHikingRoutes(req) {
       return req.reject(403, 'Only accepted friends can be included in route planning.');
     }
   }
-  return planHikingRoutes.call(this, params, groupUserIds, req.user.id);
+  const rights = await getSearchRights(req);
+  const answer = await planHikingRoutes.call(this, params, groupUserIds, req.user.id, rights);
+  if (answer.results.length) await rights.consume();
+  return answer;
 }
 
 // Shared by the signed-in planner and the guest planner in the public service,
 // which passes the api service as `this` and a guest ID without stampings.
-async function planHikingRoutes(params, groupUserIds, currentUserId) {
+// Without `withApproach` nothing is calculated from an own position: rounds start at the
+// parking spots by beeline. Whether the start is a parking spot is decided by its coordinates.
+async function planHikingRoutes(params, groupUserIds, currentUserId, { withApproach }) {
   const db = cds.entities('hwb.db');
   // Load per request: changes to the graph and different users must never share stale results.
   const graph = await loadRouteGraph(db);
@@ -1248,7 +1255,9 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     .columns('stamp_ID', 'createdBy').where(primaryVisits({ createdBy: { in: groupUserIds } })))
     .concat(await groupBookletVisits(groupUserIds));
   const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
-  const plan = live => planWithLiveWays({ params, groupUserIds, currentUserId, db, graph, regularKeys, stampings, parking, live });
+  const hasApproach = withApproach || graph.spots.some(spot => hasCoordinates(spot)
+    && Number(spot.latitude) === Number(params.latitudeStart) && Number(spot.longitude) === Number(params.longitudeStart));
+  const plan = live => planWithLiveWays({ params, groupUserIds, currentUserId, db, graph, regularKeys, stampings, parking, live, hasApproach });
   if (!process.env.BROUTER_URL?.trim()) return plan(null);
   const budget = createRouteBudget();
   return withLiveWays({
@@ -1266,7 +1275,7 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
   }, plan);
 }
 
-async function planWithLiveWays({ params, groupUserIds, currentUserId, db, graph, regularKeys, stampings, parking: nearest, live }) {
+async function planWithLiveWays({ params, groupUserIds, currentUserId, db, graph, regularKeys, stampings, parking: nearest, live, hasApproach }) {
   const guest = currentUserId === GUEST_PLANNER_ID;
   const planWith = (edges, directDrive, starts = parking) => {
     const search = tourAutomation.createRouteSearch(edges, stampings, groupUserIds, currentUserId, regularKeys);
@@ -1277,7 +1286,7 @@ async function planWithLiveWays({ params, groupUserIds, currentUserId, db, graph
       return search({ ...searchParams, startId: start.NeighborsID });
     }, { guest, directDrive });
   };
-  const parking = live ? await live.sortParking(nearest) : nearest;
+  const parking = live && hasApproach ? await live.sortParking(nearest) : nearest;
   // While walks are still estimated, the chain of stored drives is good enough.
   const edges = live ? await live.shortenWalks(graph.edges, graph.isCalculated, async estimated =>
     (await planWith(estimated, async leg => ({ ...leg, ID: pairOf(leg) }))).candidates) : graph.edges;
@@ -1306,7 +1315,7 @@ async function planWithLiveWays({ params, groupUserIds, currentUserId, db, graph
       .where({ ID: { in: [...new Set(found.flatMap(route => route.path.map(edge => edge.ID)))] } });
     const positions = new Map([...rows, ...directDrives.rows.values(), ...live.segments.values()]
       .map(row => [row.ID, row.positionString]));
-    const tripsOf = Promise.all(found.map(live.getDrives));
+    const tripsOf = hasApproach ? Promise.all(found.map(live.getDrives)) : [];
     candidates = await live.avoidRepeats(found, edge => positions.get(edge.ID), {
       maxDuration: attempt.maxDuration ?? params.maxDuration, maxDistance: attempt.maxDistance ?? params.maxDistance });
     drives = await tripsOf;
@@ -1339,6 +1348,8 @@ async function planWithLiveWays({ params, groupUserIds, currentUserId, db, graph
     searchLimited,
     startParkingDistance: Number.isFinite(startParkingDistance) ? startParkingDistance : null,
     relaxation,
+    // Only when Premium would really add the drives.
+    ...(!hasApproach && process.env.BROUTER_URL?.trim() ? { approachRequiresPremium: true } : {}),
   };
 }
 
@@ -1380,7 +1391,7 @@ async function loadRouteGraph(db) {
   const chosen = [...walks.values()].flatMap(({ all, original }) =>
     (hasBRouter || all.length > original.length ? [all.reduce((best, edge) => (isFaster(edge, best) ? edge : best))] : all));
   return {
-    edges: [...edges, ...chosen], stamps, isCalculated,
+    edges: [...edges, ...chosen], stamps, spots, isCalculated,
     // Without the walks that BRouter added to stored ones.
     originalEdges: [...edges, ...[...walks.values()].flatMap(({ all, original }) => (original.length ? original : all))],
     places: new Map([...stamps, ...spots].filter(hasCoordinates).map(place => [place.ID, place])),

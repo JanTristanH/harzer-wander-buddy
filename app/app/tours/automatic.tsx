@@ -42,7 +42,8 @@ import {
   usePlannerStyles,
   usePlannerColors,
 } from '@/components/tour-planner-ui';
-import type { PointOfInterest } from '@/lib/api';
+import { isQuotaUsedUp, SearchQuotaNote } from '@/components/premium-hints';
+import { HttpStatusError, type PointOfInterest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { HikingStyleChoices } from '@/components/onboarding-plan';
@@ -52,6 +53,7 @@ import { usePointsOfInterestQuery } from '@/lib/queries';
 import { resetTo } from '@/lib/reset-navigation';
 import { DISTANCE_STEPS_KM, formatDistanceStep, formatStampStep, STAMP_STEPS } from '@/lib/step-slider';
 import { validateTimeBudget } from '@/lib/tour-automation';
+import { usePremiumStatus } from '@/lib/premium';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { ThemeSwitch } from '@/components/ui/theme-switch';
@@ -88,6 +90,8 @@ export default function AutomaticTourScreen() {
   const fromOnboarding = onboarding === '1';
   const guest = !isAuthenticated && fromOnboarding;
   const { suggestions, generation } = useTourSuggestions();
+  const { data: premium } = usePremiumStatus();
+  const quotaUsedUp = isQuotaUsedUp(premium);
   const stepLabels = fromOnboarding
     ? ['Start', 'Wandertyp', 'Vorschläge']
     : ['Start', 'Zeit', 'Optionen', 'Für wen', 'Vorschläge'];
@@ -320,7 +324,9 @@ export default function AutomaticTourScreen() {
       : 'Für diese Einstellungen wurde keine passende Runde gefunden. Die Suche kann schrittweise gelockert werden, um trotzdem eine Runde vorzuschlagen.';
   const planError = (
     <Text accessibilityRole="alert" style={styles.error}>
-      Die Vorschläge konnten nicht berechnet werden. Bitte versuche es erneut. Deine Einstellungen bleiben erhalten.
+      {!guest && generation.error instanceof HttpStatusError && generation.error.status === 429
+        ? generation.error.message
+        : 'Die Vorschläge konnten nicht berechnet werden. Bitte versuche es erneut. Deine Einstellungen bleiben erhalten.'}
     </Text>
   );
   const planStatus = (
@@ -328,7 +334,9 @@ export default function AutomaticTourScreen() {
       {fromOnboarding && !style ? null : (
         <Text style={[styles.note, bodyStyle]}>{`${fromOnboarding && style ? hikingStyles[style].title : `${minutes} Min.`} · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} in der Gruppe` : ' · Nur du'}`}</Text>
       )}
-      {generation.error ? planError : null}
+      {/* The note about the used up searches says the same. */}
+      {generation.error && (fromOnboarding || !quotaUsedUp) ? planError : null}
+      {fromOnboarding ? null : <SearchQuotaNote status={premium} />}
       {busy ? (
         <View style={styles.row} accessibilityLiveRegion="polite">
           <ActivityIndicator color={planner.accent} />
@@ -438,7 +446,9 @@ export default function AutomaticTourScreen() {
                   Wo startest du?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
-                  Wähle deinen Standort oder einen Parkplatz. Dort beginnt und endet deine Runde.
+                  {premium?.enabled && !premium.premium
+                    ? 'Wähle deinen Standort oder einen Parkplatz. Deine Runde beginnt und endet am nächsten passenden Parkplatz.'
+                    : 'Wähle deinen Standort oder einen Parkplatz. Dort beginnt und endet deine Runde.'}
                 </Text>
                 <View style={[styles.panel, panel]}>
                   <Text style={[styles.label, { color: planner.text }]}>
@@ -851,7 +861,9 @@ export default function AutomaticTourScreen() {
             {step === 3 && !fromOnboarding ? (
               <PlannerButton title="Weiter" onPress={() => setStep(groupStep)} />
             ) : null}
-            {step === resultStep - 1 ? (
+            {step === groupStep && !fromOnboarding && quotaUsedUp ? (
+              <PlannerButton title="Premium ansehen" onPress={() => router.push('/premium' as never)} />
+            ) : step === resultStep - 1 ? (
               <PlannerButton
                 sparkle
                 accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined}

@@ -3,6 +3,21 @@
 
 Arbeitsentwurf, 15.10.2026. Ersetzt 24,99 €/Jahr und eingeschränkten Gruppenvergleich. Bestätigt: manuelle Touren gratis, Automatik Premium; Freunde im Pass gewünscht. Exakte Preise und Gruppenregeln sind Vorschläge.
 
+> **Stand 31.12.2026: gebaut, aber ausgeschaltet.** Wo der ältere Text unten abweicht, gilt diese Tabelle. Technik und Einrichtung: [docs/revenuecat.md](../docs/revenuecat.md).
+>
+> | | Kostenlos | Premium |
+> |---|---|---|
+> | Tourenautomatik | 5 Berechnungen im Monat | ohne Monatslimit |
+> | Start „Mein Standort“ | Runde ab dem nächsten passenden Parkplatz | zusätzlich Autofahrt vom Standort und zurück, mit Fahrzeit |
+> | Start an einem gewählten Parkplatz | vollständig | gleich |
+> | Stempeln, Karte, Freunde, Gruppenvergleich, manuelle Touren, GPX-Export, Offline-Daten | vollständig | gleich |
+>
+> - Fünf Berechnungen im Monat ersetzen die drei einmaligen Proben. Es zählen nur Suchen mit Ergebnis.
+> - Die Anfahrt vom eigenen Standort ist neu Teil von Premium.
+> - Der Urlaubspass gilt 14 Tage ab dem Kauf, nicht ab einem wählbaren Tag.
+> - Der Pass für Freunde (Abschnitt „Freunde im Pass“) ist **nicht gebaut** und darf nicht beworben werden.
+> - Die Preise 7,99 € und 2,99 € bleiben Vorschläge. Die App zeigt immer den Preis aus dem Store.
+
 Assumption: Preisvorschläge: 7,99 €/Jahr, 2,99 €/14 Tage.
 
 Assumption: Codeprüfung belegt keine Livefunktion. Bei widersprüchlichen Aufgabenlisten hat aktueller Code Vorrang.

@@ -90,6 +90,8 @@ test('export is subject-scoped; deletion removes owned data and references, prev
     { ID: foreignImageId, createdBy: 'other', content: Buffer.from('foreign-image'), mimeType: 'image/png' }
   ]);
   await INSERT.into('hwb.db.RouteCalculationRequest').entries({ ID: cds.utils.uuid(), createdBy: id, latitude: '51', longitude: '10' });
+  await INSERT.into('hwb.db.TourAutomationUsage').entries([{ createdBy: id, month: '2027-01', used: 2 }, { createdBy: 'other', month: '2027-01', used: 4 }]);
+  await INSERT.into('hwb.db.PremiumAccess').entries({ createdBy: id, kind: 'annual', validUntil: '2027-12-01T00:00:00Z' });
   const friendshipId = cds.utils.uuid();
   await INSERT.into('hwb.db.Friendships').entries({ ID: friendshipId, fromUser_ID: 'other', toUser_ID: id, createdBy: 'other' });
   await INSERT.into('hwb.db.PendingFriendshipRequests').entries({ ID: cds.utils.uuid(), fromUser_ID: 'other', toUser_ID: id, outgoingFriendship_ID: friendshipId });
@@ -106,6 +108,8 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   assert.deepEqual(data.StampNotices.map(n => n.message), ['Own']);
   assert.equal(data.Stampings.length, 1);
   assert.equal(data.StampNotes[0].note, 'Private');
+  assert.deepEqual(data.TourAutomationUsage.map(({ used }) => used), [2]);
+  assert.equal(data.PremiumAccess[0].kind, 'annual');
   assert.deepEqual(data.Attachments_local.map(row => row.ID), [imageId]);
   assert.deepEqual(Buffer.from(data.Attachments_local[0].content, 'base64'), image);
   assert.equal((await action('deleteMyAccount', { confirmation: 'no' })).status, 400);
@@ -119,7 +123,7 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   assert.equal(booklet.name, 'Shared booklet');
   assert.equal(booklet.createdBy, null);
   assert.equal(booklet.modifiedBy, null);
-  for (const entity of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'ContentReports']) {
+  for (const entity of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'ContentReports', 'TourAutomationUsage', 'PremiumAccess']) {
     assert.deepEqual(await SELECT.from(`hwb.db.${entity}`).where({ createdBy: id }), [], entity);
   }
   const foreignNotice = await SELECT.one.from('hwb.db.StampNotices').where({ createdBy: 'other' });
@@ -131,6 +135,7 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   assert.ok(await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'other' }));
   assert.ok(await SELECT.one.from('hwb.db.Attachments_local').where({ ID: foreignImageId }));
   assert.equal((await SELECT.from('hwb.db.Stampings').where({ createdBy: 'other' })).length, 1);
+  assert.equal((await SELECT.from('hwb.db.TourAutomationUsage').where({ createdBy: 'other' })).length, 1);
   assert.equal((await fetch(`${server.url}/odata/v4/api/getCurrentUser()`, { headers })).status, 401);
   assert.equal(await require('../srv/auth-utils').upsertExternalUser({ sub: id, name: 'Replay' }), false);
 });

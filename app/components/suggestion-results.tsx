@@ -11,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from "@/lib/auth";
 import { triggerHaptic } from "@/lib/haptics-preferences";
 import { usePointsOfInterestQuery } from "@/lib/queries";
-import { routeName, suggestionNote } from "@/lib/tour-automation";
+import { routeName, routeStopEntries, suggestionNote } from "@/lib/tour-automation";
 import {
   useTourSuggestions,
   type TourSuggestions,
@@ -23,6 +23,7 @@ import {
 import { clearOnboardingPlanDraft } from "@/lib/onboarding-plan-draft";
 import { AccountRequiredDialog } from "@/components/account-required-dialog";
 import { BuddyBackdrop } from "@/components/page-shell";
+import { ApproachNote } from "@/components/premium-hints";
 import { providersForPlatform } from "@/lib/apple-auth";
 import { appConfig } from "@/lib/config";
 
@@ -141,6 +142,9 @@ export function SuggestionResults({
             onSelect(value);
           }}
           description={suggestionNote(suggestions, points, index)}
+          note={suggestions.approachRequiresPremium && !guest && !fromOnboarding
+            ? <ApproachNote parkingName={routeStopEntries(route, points).find(({ isStart }) => isStart)?.point.name} />
+            : undefined}
           primaryLabel={
             guest
               ? "Speichern"

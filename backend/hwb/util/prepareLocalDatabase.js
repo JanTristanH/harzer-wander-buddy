@@ -13,11 +13,14 @@ async function prepareLocalDatabase(source, target) {
     if (error.code !== 'EEXIST') throw error;
   }
 
-  // The bundled seed predates moderation decisions. Both exports and retention read this table.
+  // The bundled seed predates these tables. Exports, account deletion and retention read them.
   const model = await cds.load(['db', 'srv'].map(folder => path.join(__dirname, '..', folder)));
   const statements = cds.compile.to.sql(model, { dialect: 'sqlite' });
-  const create = statements.find(sql => sql.startsWith('CREATE TABLE hwb_db_ModerationDecisions ('));
-  if (!create) throw new Error('ModerationDecisions missing from local schema');
+  const createTables = ['ModerationDecisions', 'TourAutomationUsage', 'PremiumAccess'].map(name => {
+    const create = statements.find(sql => sql.startsWith(`CREATE TABLE hwb_db_${name} (`));
+    if (!create) throw new Error(`${name} missing from local schema`);
+    return `${create.replace(/^CREATE TABLE /, 'CREATE TABLE IF NOT EXISTS ').replace(/;$/, '')};`;
+  }).join('\n');
   const db = new DatabaseSync(target);
   try {
     // The seed also predates TravelTimes.source, which the views on that table have to pass on.
@@ -29,7 +32,7 @@ async function prepareLocalDatabase(source, target) {
     ].join('\n');
     db.exec(`BEGIN;
       ${addSource}
-      ${create.replace(/^CREATE TABLE /, 'CREATE TABLE IF NOT EXISTS ').replace(/;$/, '')};
+      ${createTables}
       ${walkingTimesSql};
       ${tourTimesSql};
       COMMIT;`);

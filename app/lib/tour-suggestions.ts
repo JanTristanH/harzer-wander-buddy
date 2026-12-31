@@ -10,6 +10,7 @@ import {
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { saveGuestTourSuggestions, tourSuggestionsKey } from '@/lib/guest-tour-suggestions';
 import { requireOnlineForWrite } from '@/lib/offline-write';
+import { PREMIUM_STATUS_KEY } from '@/lib/premium';
 import { useAuthorizedRequest } from '@/lib/queries';
 
 export type TourSuggestions = {
@@ -20,6 +21,7 @@ export type TourSuggestions = {
   startParkingDistance?: number | null;
   // What the search had to relax, kept so the hint survives the sign-in.
   relaxation?: HikingRouteRelaxation | null;
+  approachRequiresPremium?: boolean;
   results: HikingRouteResult[];
   savedTourIds: Record<string, string>;
   // The proposal a guest chose before signing in to save it.
@@ -43,6 +45,8 @@ export function useTourSuggestions() {
   });
   const generation = useMutation({
     mutationKey: ['generate-tour', userId],
+    // The search may have used a free calculation.
+    onSettled: () => { void client.invalidateQueries({ queryKey: [PREMIUM_STATUS_KEY, userId] }); },
     mutationFn: async (parameters: HikingRouteParameters) => {
       requireOnlineForWrite(isGuest ? !isOffline : canPerformWrites);
       const response = isGuest
