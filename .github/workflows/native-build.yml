@@ -121,9 +121,20 @@ jobs:
               && eas submit --platform android --profile production --id "$id" --non-interactive --wait; } || result=1
           fi
           if [ "$TESTFLIGHT" = true ]; then
-            # eas submit only reaches internal TestFlight groups; the EAS workflow also serves the external one.
-            { id=$(finished_build IOS) \
-              && eas workflow:run .eas/workflows/testflight.yml -F "build_id=$id" --non-interactive --wait < /dev/null; } || result=1
+            # Uploads to App Store Connect. Internal groups with automatic distribution get the build from there.
+            if id=$(finished_build IOS) \
+              && eas submit --platform ios --profile production --id "$id" --non-interactive --wait; then
+              # The external group is served by app/.eas/workflows/testflight.yml, which needs both Expo connections.
+              # Without them (or if the check fails) the upload is still fine, so this never fails the job.
+              if [ "$(eas integrations:asc:status --json --non-interactive | jq -r .status)" = connected ] \
+                && [ "$(eas integrations:github:status --json --non-interactive | jq -r .connected)" = true ]; then
+                echo '::notice title=TestFlight group Extern::Expo should now add the build to Extern (EAS workflow TestFlight). If that run is missing or failed, add the build by hand in App Store Connect: TestFlight > Extern > Builds.'
+              else
+                echo '::warning title=Add the build to Extern by hand::The upload succeeded, but only internal testers get the build. Expo is not connected to App Store Connect and GitHub (or the check failed). In App Store Connect open TestFlight > Extern > Builds and add the build. Setup: docs/releases.md.'
+              fi
+            else
+              result=1
+            fi
           fi
           exit "$result"
       - name: Build summary
@@ -144,7 +155,7 @@ jobs:
             echo '- Build details, logs and installation links are printed by EAS in the Build on EAS step.'
             echo '- Without waiting, success only confirms that EAS accepted the build request.'
             if [ "$TESTFLIGHT" = true ]; then
-              echo '- After a successful TestFlight upload, internal testers can install the build; external testers follow after Apple approves it (Beta App Review).'
+              echo '- After a successful TestFlight upload, internal testers get the build once Apple has processed it. For the external group Extern see the annotation of this run; Apple reviews the build first (Beta App Review).'
             fi
             if [ "$BUILD_RESULT" != success ] && { [ "$PLAY_CLOSED_TEST" = true ] || [ "$TESTFLIGHT" = true ]; }; then
               echo '- If only an upload failed, do not start this workflow again: upload the finished build by its ID (docs/releases.md).'
