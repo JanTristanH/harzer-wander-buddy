@@ -24,7 +24,7 @@ const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = requi
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 const { brouterUrl, fetchBRouterRoute, routeElevations } = require('./brouter');
-const { limited, withLiveWays } = require('./live-ways');
+const { isAsGood, limited, withLiveWays } = require('./live-ways');
 const { GoogleMapsBudgetExceeded, GoogleMapsUnavailable, configuredLimit, googleMapsApiKey, readGoogleMapsJson,
   reserveGoogleMapsRequest } = require('./google-maps-budget');
 
@@ -1248,9 +1248,9 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     .columns('stamp_ID', 'createdBy').where(primaryVisits({ createdBy: { in: groupUserIds } })))
     .concat(await groupBookletVisits(groupUserIds));
   const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
+  const plan = live => planWithLiveWays({ params, groupUserIds, currentUserId, db, graph, regularKeys, stampings, parking, live });
+  if (!process.env.BROUTER_URL?.trim()) return plan(null);
   const budget = createRouteBudget();
-  const plan = live => planWithLiveWays({ params, groupUserIds, currentUserId, db, graph, regularKeys, stampings, parking, live, budget });
-  if (!budget.useBRouter) return plan(null);
   return withLiveWays({
     start: { latitude: Number(params.latitudeStart), longitude: Number(params.longitudeStart) },
     places: graph.places,
@@ -1266,7 +1266,7 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
   }, plan);
 }
 
-async function planWithLiveWays({ params, groupUserIds, currentUserId, db, graph, regularKeys, stampings, parking: nearest, live, budget }) {
+async function planWithLiveWays({ params, groupUserIds, currentUserId, db, graph, regularKeys, stampings, parking: nearest, live }) {
   const guest = currentUserId === GUEST_PLANNER_ID;
   const planWith = (edges, directDrive) => {
     const search = tourAutomation.createRouteSearch(edges, stampings, groupUserIds, currentUserId, regularKeys);
@@ -1283,7 +1283,7 @@ async function planWithLiveWays({ params, groupUserIds, currentUserId, db, graph
     (await planWith(estimated, async leg => ({ ...leg, ID: `${leg.fromPoi}>${leg.toPoi}` }))).candidates) : graph.edges;
   // Rounds that only the new walks or drives make possible must not cost Google requests.
   const directDrives = createDirectDrives(db, edges,
-    edges === graph.edges && parking === nearest ? { useBRouter: budget.useBRouter } : { ownServerOnly: true, deadline: live.deadline });
+    edges === graph.edges && parking === nearest ? {} : { ownServerOnly: true, deadline: live.deadline });
   const { candidates: found, attempt, searchLimited } = await planWith(edges, directDrives.calculate);
   let relaxation = null;
   if (attempt.stage) {
@@ -1362,8 +1362,6 @@ async function loadRouteGraph(db) {
     }
     const pair = `${edge.fromPoi}>${edge.toPoi}`;
     if (source === 'osm') calculated.add(pair);
-    const isAsGood = (one, other) => Number(one.durationSeconds) <= Number(other.durationSeconds)
-      && Number(one.distanceMeters) <= Number(other.distanceMeters);
     const known = walks.get(pair) ?? [];
     if (!known.some(other => isAsGood(other, edge)))
       walks.set(pair, [...known.filter(other => !isAsGood(edge, other)), edge]);
@@ -1378,10 +1376,8 @@ async function loadRouteGraph(db) {
 
 // Direct drives between two parking spots for one search: stored ones, or
 // calculated on demand.
-function createDirectDrives(db, edges, { useBRouter = true, ownServerOnly = false, deadline = Infinity } = {}) {
+function createDirectDrives(db, edges, { ownServerOnly = false, deadline = Infinity } = {}) {
   const budget = createRouteBudget();
-  // An outage that the search already noticed must not cost time again.
-  budget.useBRouter &&= useBRouter;
   budget.limit = Math.min(budget.limit, MAX_DIRECT_DRIVES_PER_SEARCH);
   const rows = new Map();
   // Count the time spent waiting for routing requests.

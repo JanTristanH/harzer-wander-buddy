@@ -534,8 +534,9 @@ Die Tourenautomatik rechnet mit `BROUTER_URL` während der Suche nach (`srv/live
 - `driveThere` und `driveBack` nennen die Fahrt vom Start zur Runde und zurück. Sie
   zählen nicht zur Dauer und werden weder gespeichert noch protokolliert.
 
-Grenzen je Suche: 120 Anfragen und 8 Sekunden. Je Instanz laufen höchstens 8 Anfragen
-gleichzeitig und 4 Suchen mit Nachrechnen; weitere Suchen rechnen wie ohne BRouter.
+Grenzen je Suche: 120 Anfragen und 8 Sekunden. Je Instanz stellen alle Suchen zusammen höchstens
+8 Anfragen gleichzeitig, und 4 Suchen rechnen nach; weitere suchen mit den gespeicherten
+Wegen. Einzelne Wege (Tour bearbeiten, Weg vom Standort) warten nicht hinter Suchen.
 Für diese Berechnungen fragt CAP nie Google.
 
 BRouter nur privat betreiben, da die Anfragen Standorte enthalten. Image, Größe,

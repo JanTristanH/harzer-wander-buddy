@@ -161,11 +161,13 @@ test('the drives from the start and back are part of the answer only', async t =
   const requests = await fakeBRouter(t, (_, response) => {
     const { lonlats, profile } = requests.at(-1).params;
     if (profile !== 'car-fast' || !lonlats.includes('10.6,51.79')) response.writeHead(400).end('no track found at pass=0');
-    else sendRoute(response, lonlats.split('|').map(point => [...point.split(',').map(Number), 500]), 1500, 240);
+    else sendRoute(response, lonlats.split('|').map(point => [...point.split(',').map(Number), 500]), 1500, slow && lonlats.endsWith(slow) ? 900 : 240);
   });
+  let slow;
   const [round] = await plan({ latitudeStart: '51.79', allowDriveInRoute: false });
   assert.deepEqual([round.driveThere, round.driveBack], Array(2).fill({ durationSeconds: 240, distanceMeters: 1500 }));
-  // BRouter sorted the parking spots, so another round may need the drive p > r: not from Google.
+  // Another order of the parking spots may need the drive p > r for other rounds: not from Google.
+  slow = '10.6,51.8';
   await DELETE.from('hwb.db.TravelTimes').where({ ID: { 'not in': seeded.map((row) => row.ID) } });
   await plan({ latitudeStart: '51.79' });
   assert.ok(requests.some(({ params }) => params.lonlats === '10.6,51.8|10.7,51.85'));
