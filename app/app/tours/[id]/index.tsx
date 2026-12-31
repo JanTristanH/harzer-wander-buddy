@@ -9,6 +9,7 @@ import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TOUR_PAGE_MAX_WIDTH, TourHeader } from '@/components/tour-header';
 import TourScreen from '@/components/tour-screen';
+import { RouteSourceNote } from '@/components/route-source-note';
 import { TourSheet, type TourSheetRef } from '@/components/tour-sheet';
 import { TourStopRow } from '@/components/tour-stop-row';
 import { formatRouteOrder } from '@/lib/tour-automation';
@@ -2770,6 +2771,7 @@ function TourEditor() {
                     : 'Startpunkt gewählt. Wähle jetzt dein nächstes Ziel.'}
                 </Text>
               )}
+              <RouteSourceNote sources={livePathEntries.map((entry) => entry.travelTime?.source)} />
               {warning ? (
                 <View accessibilityRole="alert" style={styles.warning}>
                   <Text style={styles.warningTitle}>{warning.title}</Text>

@@ -195,6 +195,8 @@ entity TravelTimes : cuid {
     maxElevation     : Double;
     minElevation     : Double;
     elevationProfile : LargeString;
+    // 'osm' for routes from BRouter: they must name OpenStreetMap. Empty for all others.
+    source           : String(10);
     tours            : Association to many Tour2TravelTime
                            on tours.travelTime = $self;
 }

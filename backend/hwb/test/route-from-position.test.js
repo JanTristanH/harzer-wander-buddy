@@ -52,7 +52,7 @@ const walkingRoute = [{
   polyline: { geoJsonLinestring: { coordinates: [[10.5, 51.8], [10.52, 51.82], [10.5, 51.835]] } },
 }];
 const walkingResult = {
-  distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: 120, elevationLossMeters: 40, isStraightLine: false,
+  distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: 120, elevationLossMeters: 40, source: null, isStraightLine: false,
 };
 const withoutElevation = { ...walkingResult, elevationGainMeters: null, elevationLossMeters: null };
 
@@ -93,7 +93,7 @@ test('a straight line keeps its distance and never requests elevation', async ()
   const { distanceMeters, durationSeconds, ...rest } = await routeFromPosition();
   assert.ok(distanceMeters > 3880 && distanceMeters < 3900, String(distanceMeters));
   assert.equal(typeof durationSeconds, 'number');
-  assert.deepEqual(rest, { elevationGainMeters: null, elevationLossMeters: null, isStraightLine: true });
+  assert.deepEqual(rest, { elevationGainMeters: null, elevationLossMeters: null, source: null, isStraightLine: true });
   assert.equal(google.elevationRequests, 0);
 });
 
@@ -106,15 +106,14 @@ test('a BRouter walking route uses its elevations and needs no Google key or bud
   t.after(() => { process.env.GOOLGE_MAPS_API_KEY = key; });
 
   const usageBefore = await SELECT.from('hwb.db.GoogleMapsUsage');
-  assert.deepEqual(await routeFromPosition(), walkingResult);
+  assert.deepEqual(await routeFromPosition(), { ...walkingResult, source: 'osm' });
   assert.equal(google.routeRequests, 0);
   assert.equal(google.elevationRequests, 0);
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].pathname, '/brouter');
-  assert.deepEqual(Object.fromEntries(requests[0].searchParams), {
+  // Servers log URLs, so the position is only in the body.
+  assert.deepEqual(requests, [{ method: 'POST', url: '/brouter', params: {
     lonlats: '10.5,51.8|10.5,51.835', profile: 'hiking-mountain', nogos: '10.8937735,51.7406935,15',
     alternativeidx: '0', format: 'geojson',
-  });
+  } }]);
   assert.deepEqual(await SELECT.from('hwb.db.GoogleMapsUsage'), usageBefore);
 });
 

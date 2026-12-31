@@ -120,38 +120,31 @@ test('a chain is delivered as one direct drive that can be saved and drawn', asy
   assert.deepEqual(links.map((link) => link.travelTime_ID), route.path.map((link) => link.travelTime_ID));
 });
 
-test('a missed direct drive retries with off-road routing and then Google waypoints', async t => {
-  const order = [];
-  google.respond = () => {
-    order.push('google');
-    return { routes: [directRoute] };
-  };
+test('a missed direct drive retries with off-road routing and then stays with Google', async t => {
+  const detour = [[10.4, 51.8, 500], [10.7, 51.85, 600]];
   const requests = await fakeBRouter(t, (attempt, response) => {
-    order.push(attempt);
-    if (attempt === 1) {
-      response.writeHead(400).end('No route');
-    } else if (attempt === 2) {
-      sendRoute(response, [[10.4, 51.8, 500], [10.7, 51.85, 600]], 4000, 360);
-    } else {
-      sendRoute(response, [[10.6, 51.8, 500], [10.66, 51.81, 570], [10.7, 51.85, 600]], 4000, 360);
-    }
+    if (attempt === 1) response.writeHead(400).end('target island detected for section 0');
+    else sendRoute(response, detour, 4000, 360);
   });
+  google.respond = () => ({ routes: [directRoute] });
+  const driveOf = async () => (await plan()).find(item => item.stampCount === 2)
+    .path.find(({ travelTime }) => travelTime.travelMode === 'drive').travelTime;
 
-  const route = (await plan()).find(item => item.stampCount === 2);
-  assert.ok(route);
-  assert.deepEqual(order, [1, 2, 'google', 3]);
-  assert.deepEqual(requests.map(({ search, searchParams }) => [ // BRouter needs the raw colon
-    searchParams.get('profile'), search.match(/&profile:use_offroad=(\d)/)?.[1] ?? null, searchParams.get('lonlats'),
-  ]), [
-    ['car-fast', null, '10.6,51.8|10.7,51.85'],
+  let drive = await driveOf();
+  assert.deepEqual(requests.map(({ params }) => [params.profile, params['profile:use_offroad'], params.lonlats]), [
+    ['car-fast', undefined, '10.6,51.8|10.7,51.85'],
     ['car-fast', '1', '10.6,51.8|10.7,51.85'],
-    ['car-fast', '1', '10.6,51.8|10.65,51.83|10.7,51.85'],
   ]);
-  const drive = route.path.find(({ travelTime }) => travelTime.travelMode === 'drive').travelTime;
+  assert.equal(google.requests.length, 1);
+  assert.equal(Number(drive.durationSeconds), 420);
+  assert.equal(drive.source, null);
+
+  await DELETE.from('hwb.db.TravelTimes').where({ ID: drive.ID });
+  detour[0] = [10.6, 51.8, 500];
+  drive = await driveOf();
+  assert.equal(google.requests.length, 1);
   assert.equal(Number(drive.durationSeconds), 360);
-  assert.equal(drive.positionString, '10.6;51.8;0;10.66;51.81;0;10.7;51.85;0');
-  const [usage] = await SELECT.from('hwb.db.GoogleMapsUsage');
-  assert.equal(Number(usage.requests), 1);
+  assert.equal(drive.source, 'osm');
 });
 
 test('existing segments stay as they are and a repeated search needs no request', async () => {

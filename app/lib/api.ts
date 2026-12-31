@@ -188,6 +188,7 @@ type TravelTimeRow = {
   travelMode?: string;
   elevationGain?: number;
   elevationLoss?: number;
+  source?: string | null;
 };
 
 type TourPathRow = {
@@ -516,6 +517,7 @@ export type StampDetailData = {
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
     isStraightLine?: boolean;
+    source?: RouteSource;
   }[];
   nearbyParking: {
     ID: string;
@@ -525,6 +527,7 @@ export type StampDetailData = {
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
     isStraightLine?: boolean;
+    source?: RouteSource;
   }[];
   friendVisits: {
     id: string;
@@ -551,6 +554,7 @@ export type ParkingDetailData = {
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
     isStraightLine?: boolean;
+    source?: RouteSource;
   }[];
   nearbyParking: {
     ID: string;
@@ -560,6 +564,7 @@ export type ParkingDetailData = {
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
     isStraightLine?: boolean;
+    source?: RouteSource;
   }[];
 };
 
@@ -600,6 +605,9 @@ export type Tour = {
   averageGroupStampings: number | null;
 };
 
+/** 'osm': calculated with OpenStreetMap data, which has to be named next to the route. */
+export type RouteSource = 'osm';
+
 export type TourPathEntry = {
   travelTime_ID: string;
   tour_ID: string;
@@ -616,6 +624,7 @@ export type TourPathEntry = {
     travelMode?: string;
     elevationGain: number | null;
     elevationLoss: number | null;
+    source?: RouteSource;
   };
 };
 
@@ -627,6 +636,7 @@ export type RouteToStampFromPositionData = {
   // False for a calculated walking route. Missing in responses of older backends, which do not tell
   // routes and straight lines apart.
   isStraightLine?: boolean;
+  source?: RouteSource;
 };
 
 export type TourDetailResponse = {
@@ -726,6 +736,7 @@ export type RouteMetrics = {
   elevationLossMeters: number | null;
   // No walking route known: distanceKm is the straight line, so no walking time is derived from it.
   isStraightLine?: boolean;
+  source?: RouteSource;
 };
 
 export type PlaceSearchResult = {
@@ -1351,6 +1362,8 @@ function toRoundedNumberOrNull(value: unknown) {
   return parsed === null ? null : Math.round(parsed);
 }
 
+const routeSource = (value: unknown): { source?: RouteSource } => (value === 'osm' ? { source: value } : {});
+
 function normalizeTravelTime(value?: TravelTimeRow) {
   if (!value?.ID) {
     return undefined;
@@ -1368,6 +1381,7 @@ function normalizeTravelTime(value?: TravelTimeRow) {
     travelMode: safeTrim(value.travelMode) || undefined,
     elevationGain: toFiniteNumber(value.elevationGain),
     elevationLoss: toFiniteNumber(value.elevationLoss),
+    ...routeSource(value.source),
   } satisfies TourPathEntry['travelTime'];
 }
 
@@ -2050,14 +2064,14 @@ function estimateMinutes(distanceKm: number) {
   return Math.max(1, Math.round((distanceKm / 4) * 60));
 }
 
-function createFallbackRouteMetrics(distanceKm: number | null) {
+function createFallbackRouteMetrics(distanceKm: number | null): RouteMetrics {
   return {
     distanceKm,
     durationMinutes: null,
     elevationGainMeters: null,
     elevationLossMeters: null,
     isStraightLine: distanceKm !== null,
-  } satisfies RouteMetrics;
+  };
 }
 
 function selectPreferredRoute(routeRows: TravelTimeRow[]) {
@@ -2101,6 +2115,7 @@ function resolveRouteMetrics(routeRows: TravelTimeRow[], fallbackDistanceKm: num
       typeof preferredRoute.elevationLoss === 'number' && Number.isFinite(preferredRoute.elevationLoss)
         ? preferredRoute.elevationLoss
         : null,
+    ...routeSource(preferredRoute.source),
   } satisfies RouteMetrics;
 }
 
@@ -2108,7 +2123,7 @@ function resolveRouteMetrics(routeRows: TravelTimeRow[], fallbackDistanceKm: num
 async function fetchTravelTimeRows(accessToken: string, fromPoiId: string, toPoiId?: string) {
   try {
     return await fetchCollection<TravelTimeRow>(accessToken, 'TravelTimes', {
-      select: ['ID', 'toPoi', 'durationSeconds', 'distanceMeters', 'travelMode', 'elevationGain', 'elevationLoss'],
+      select: ['ID', 'toPoi', 'durationSeconds', 'distanceMeters', 'travelMode', 'elevationGain', 'elevationLoss', 'source'],
       filter: `fromPoi eq ${fromPoiId}${toPoiId ? ` and toPoi eq ${toPoiId}` : ''}`,
       top: toPoiId ? 20 : 1000,
     });
@@ -3102,7 +3117,7 @@ function fetchTourPathRows(accessToken: string, filter: string, top: number) {
     ['$filter', filter],
     [
       '$expand',
-      'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
+      'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss,source)',
     ],
     ['$orderby', 'rank asc'],
     ['$top', top],
@@ -3593,6 +3608,7 @@ export async function fetchStampDetail(
         elevationGainMeters: routeMetrics.elevationGainMeters,
         elevationLossMeters: routeMetrics.elevationLossMeters,
         isStraightLine: routeMetrics.isStraightLine,
+        source: routeMetrics.source,
       };
     })
     .filter((item) => item.ID !== stamp.ID);
@@ -3616,6 +3632,7 @@ export async function fetchStampDetail(
       elevationGainMeters: routeMetrics.elevationGainMeters,
       elevationLossMeters: routeMetrics.elevationLossMeters,
       isStraightLine: routeMetrics.isStraightLine,
+      source: routeMetrics.source,
     };
   });
 
@@ -3837,6 +3854,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
       elevationGainMeters: routeMetrics.elevationGainMeters,
       elevationLossMeters: routeMetrics.elevationLossMeters,
       isStraightLine: routeMetrics.isStraightLine,
+      source: routeMetrics.source,
     };
   });
 
@@ -3860,6 +3878,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         elevationGainMeters: routeMetrics.elevationGainMeters,
         elevationLossMeters: routeMetrics.elevationLossMeters,
         isStraightLine: routeMetrics.isStraightLine,
+        source: routeMetrics.source,
       };
     })
     .filter((item) => item.ID !== parking.ID);
@@ -3910,6 +3929,7 @@ export async function fetchRouteToStampFromPosition(
     elevationGainMeters: toFiniteNumber(result?.elevationGainMeters),
     elevationLossMeters: toFiniteNumber(result?.elevationLossMeters),
     ...(result?.isStraightLine === false && { isStraightLine: false }),
+    ...routeSource(result?.source),
   } satisfies RouteToStampFromPositionData;
 }
 

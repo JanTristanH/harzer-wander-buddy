@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 import { FriendAvatar } from '@/components/friends-list';
+import { RouteSourceNote } from '@/components/route-source-note';
 import { TourCreatorName } from '@/components/tour-creator-name';
 import { PlannerButton, TourRouteMap } from '@/components/tour-planner-ui';
 import { TourSheet } from '@/components/tour-sheet';
@@ -119,6 +120,7 @@ export function TourExperience({
       <Text style={styles.details}>
         {[formatTourElevation(route, ' · '), `${route.stampCount ?? 0} Stempel`].filter(Boolean).join(' · ')}
       </Text>
+      <RouteSourceNote sources={route.path.map((entry) => entry.travelTime?.source)} />
       {description && <Text style={styles.body}>{description}</Text>}
       <Text accessibilityRole="header" style={styles.section}>Stationen</Text>
       {stops.map((entry, position) => {

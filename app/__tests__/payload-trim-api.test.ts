@@ -109,7 +109,7 @@ describe('OData payload trimming', () => {
     expect(url.pathname).toBe('/odata/v4/api/Tour2TravelTime');
     expect(url.searchParams.get('$select')).toBe('tour_ID,travelTime_ID,rank');
     expect(url.searchParams.get('$expand')).toBe(
-      'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)'
+      'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss,source)'
     );
   });
 

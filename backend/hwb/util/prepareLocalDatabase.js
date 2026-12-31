@@ -14,13 +14,21 @@ async function prepareLocalDatabase(source, target) {
   }
 
   // The bundled seed predates moderation decisions. Both exports and retention read this table.
-  const model = await cds.load(path.join(__dirname, '..', 'db'));
-  const create = cds.compile.to.sql(model, { dialect: 'sqlite' })
-    .find(sql => sql.startsWith('CREATE TABLE hwb_db_ModerationDecisions ('));
+  const model = await cds.load(['db', 'srv'].map(folder => path.join(__dirname, '..', folder)));
+  const statements = cds.compile.to.sql(model, { dialect: 'sqlite' });
+  const create = statements.find(sql => sql.startsWith('CREATE TABLE hwb_db_ModerationDecisions ('));
   if (!create) throw new Error('ModerationDecisions missing from local schema');
   const db = new DatabaseSync(target);
   try {
+    // The seed also predates TravelTimes.source, which the views on that table have to pass on.
+    const views = statements.filter(sql => /^CREATE VIEW \S*TravelTimes /.test(sql));
+    const hasSource = db.prepare("SELECT 1 FROM pragma_table_info('hwb_db_TravelTimes') WHERE name = 'source'").get();
+    const addSource = hasSource ? '' : [
+      'ALTER TABLE hwb_db_TravelTimes ADD COLUMN source NVARCHAR(10);',
+      ...views.map(sql => `DROP VIEW IF EXISTS ${sql.split(' ')[2]}; ${sql.replace(/;$/, '')};`),
+    ].join('\n');
     db.exec(`BEGIN;
+      ${addSource}
       ${create.replace(/^CREATE TABLE /, 'CREATE TABLE IF NOT EXISTS ').replace(/;$/, '')};
       ${walkingTimesSql};
       ${tourTimesSql};
