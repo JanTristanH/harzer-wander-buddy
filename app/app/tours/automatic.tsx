@@ -24,6 +24,7 @@ import {
   type TextInputInstance,
   type ViewInstance,
 } from 'react-native';
+import { WideFill } from '@/components/wide-fill';
 import { SafeAreaView } from '@/components/safe-area';
 import { useStepBack } from '@/hooks/use-step-back';
 import { useKeyboardHeight } from '@/components/keyboard-viewport';
@@ -827,6 +828,7 @@ export default function AutomaticTourScreen() {
           </Animated.ScrollView>
           {/* On small phones, the button and the keyboard would leave no room for the suggestions. */}
           {step === 1 && keyboardOpen ? null : <View style={[styles.footer, { backgroundColor: planner.background }]}>
+            <WideFill color={planner.background} />
             {confirmedOffline ? (
               <Text style={[styles.note, bodyStyle]}>
                 Zum Berechnen und Speichern brauchst du eine Internetverbindung.

@@ -18,7 +18,7 @@ type MapSelectionSheetMode = 'expanded' | 'compact';
 
 export function MapSelectionSheet({
   bottomOffset,
-  maxWidth,
+  column,
   mode,
   item,
   metadata,
@@ -35,7 +35,8 @@ export function MapSelectionSheet({
   onHeightChange,
 }: {
   bottomOffset: number;
-  maxWidth?: number;
+  /** Position and width when the sheet does not span the screen. */
+  column?: { left?: number; maxWidth: number };
   mode: MapSelectionSheetMode;
   item: {
     kind: MarkerKind;
@@ -73,7 +74,7 @@ export function MapSelectionSheet({
   );
 
   return (
-    <View style={[styles.bottomSheet, { bottom: bottomOffset }, maxWidth != null && { maxWidth }]}>
+    <View style={[styles.bottomSheet, column, { bottom: bottomOffset }]}>
       <ResizeTransition onHeightChange={onHeightChange} style={styles.sheetContent} trigger={isCompact}>
       <Pressable
         accessibilityRole="button"
@@ -106,7 +107,7 @@ export function MapSelectionSheet({
             />
           )}
           <View style={styles.detailCopy}>
-            <Text numberOfLines={maxWidth != null && !isCompact ? 3 : 1} style={styles.detailTitle}>
+            <Text numberOfLines={column != null && !isCompact ? 3 : 1} style={styles.detailTitle}>
               {item.title}
             </Text>
             <StampNoticeBadge value={item.activeNotices} />
@@ -161,7 +162,7 @@ export function MapSelectionSheet({
 
       {!isCompact && (showPrimaryAction || showGroupAction || onDetailsPress) ? (
         // Remeasure the animated button when folding changes its label from two lines to one.
-        <View key={maxWidth} style={styles.actionRow}>
+        <View key={column?.maxWidth} style={styles.actionRow}>
           {showGroupAction ? (
             <Pressable
               accessibilityRole="button"

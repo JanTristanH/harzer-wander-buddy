@@ -12,7 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from '@/components/safe-area';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { BuddyColors } from '@/constants/theme';
+import { BuddyColors, Layout } from '@/constants/theme';
 import { themedStyles } from '@/hooks/use-theme';
 
 export type TourSheetPosition = 'peek' | 'middle' | 'full';
@@ -239,7 +239,7 @@ export function TourSheet({ ref, map, label, summary, children, footer, contentK
 const useStyles = themedStyles((colors) => ({
   root: { flex: 1, overflow: 'hidden' },
   sheet: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
+    position: 'absolute', bottom: 0, width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center',
     borderTopLeftRadius: 28, borderTopRightRadius: 28,
     backgroundColor: colors.fill('#fff'), elevation: 10,
     shadowColor: BuddyColors.titleText, shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.12, shadowRadius: 16,
@@ -252,7 +252,7 @@ const useStyles = themedStyles((colors) => ({
   content: { paddingHorizontal: 22, paddingBottom: 20 },
   // Above the sheet (elevation 10 on Android), so the actions stay in place while it moves.
   footer: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
+    position: 'absolute', bottom: 0, width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center',
     paddingHorizontal: 22, paddingTop: 12, gap: 6,
     borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.buddy.border,
     backgroundColor: colors.fill('#fff'), elevation: 11,
