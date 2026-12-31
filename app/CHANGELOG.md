@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v3.0.0...app-v3.0.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **release:** TestFlight-Upload ohne Bezahltarif über eas submit ([#633](https://github.com/JanTristanH/harzer-wander-buddy/issues/633)) ([a073a59](https://github.com/JanTristanH/harzer-wander-buddy/commit/a073a591e225c7d11946a403d30a72a5208e1856))
+
 ## [3.0.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.13.0...app-v3.0.0) (2026-12-31)
 
 
