@@ -53,8 +53,8 @@ export function createExpoConfig(
   env: BuildEnvironment = process.env,
   baseConfig: ExpoConfig = config
 ): ExpoConfig {
-  if (env.EAS_BUILD_PROFILE === 'production' && env.EXPO_PUBLIC_AUTH_MODE === 'basic') {
-    throw new Error('Production builds cannot use local Basic authentication.');
+  if (['production', 'umzug'].includes(env.EAS_BUILD_PROFILE || '') && env.EXPO_PUBLIC_AUTH_MODE === 'basic') {
+    throw new Error('Production and umzug builds cannot use local Basic authentication.');
   }
   if (RELEASE_LIKE_PROFILES.includes(env.EAS_BUILD_PROFILE || '') && env.EXPO_PUBLIC_AUTH_MODE !== 'basic') {
     if (!env.EXPO_PUBLIC_BACKEND_URL?.startsWith('https://') ||

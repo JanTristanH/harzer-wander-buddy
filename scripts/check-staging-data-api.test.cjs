@@ -6,11 +6,13 @@ const env={HWB_ISOLATED_SYNTHETIC_STAGING:'yes',HWB_STAGING_SUPABASE_URL:'https:
  HWB_PRODUCTION_PROJECT_REF:'a'.repeat(20),
  HWB_STAGING_RELATIONS_JSON:JSON.stringify([{schema:'public',name:'hwb_db_stampings'}])};
 test('reject production, malformed configuration and missing user before requests',async()=>{
+ let requests=0;
  for(const overrides of [{HWB_STAGING_SUPABASE_URL:'https://vdqdopjinjyginervesk.supabase.co'},
  {HWB_STAGING_SUPABASE_URL:`https://${'a'.repeat(20)}.supabase.co`},{HWB_PRODUCTION_PROJECT_REF:''},
  {HWB_ISOLATED_SYNTHETIC_STAGING:''},{HWB_STAGING_USER_JWT:''}]){
-  await assert.rejects(main({...env,...overrides},()=>assert.fail('network must not run')));
+  await assert.rejects(main({...env,...overrides},async()=>{requests++;return {status:500,json:async()=>({})};}));
  }
+ assert.equal(requests,0);
 });
 test('accept only explicit database permission denial for both client contexts',async()=>{
  const calls=[];
