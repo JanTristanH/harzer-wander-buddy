@@ -23,7 +23,7 @@ test('parking spots nearby are sorted by the time to drive there', async () => {
   const parking = [{ ID: 'search', NeighborsID: 'p', x: 0 }, { ID: 'search', NeighborsID: 'q', x: 3000 }];
   const slowTo = slow => live(async (_, to) => response(to.x === slow ? 1800 : 300, 1000));
   assert.deepEqual((await slowTo(0).sortParking(parking)).map(spot => spot.NeighborsID), ['q', 'p']);
-  assert.equal(await slowTo(3000).sortParking(parking), parking);
+  assert.deepEqual((await slowTo(3000).sortParking(parking)).map(spot => spot.NeighborsID), ['p', 'q']);
   assert.equal(await live(async () => null).sortParking(parking), parking);
   assert.equal(await live(() => assert.fail(), { x: -50_000 }).sortParking(parking), parking);
 });
@@ -48,13 +48,14 @@ test('only stored detours that a round would use are calculated again', async ()
   assert.deepEqual([...ways.segments.keys()], ['new:p>a', 'new:a>b']);
 });
 
-test('a new walk joins the stored one unless one of them is as fast and as short', async () => {
+test('a new walk replaces the stored one if it is faster, or as fast and shorter', async () => {
   // A new walk of 2900 m takes 2610 s.
   const shortened = async (stored, distance) => (await live(async () => response(1, distance))
     .shortenWalks([{ ...walk('1', 'p', 'a', 3000), durationSeconds: stored }], () => false,
       async estimated => [{ path: estimated }])).map(edge => edge.ID);
   assert.deepEqual(await shortened(2700, 2900), ['new:p>a']);
-  assert.deepEqual(await shortened(2800, 3100), ['1', 'new:p>a']);
+  assert.deepEqual(await shortened(2610, 2900), ['new:p>a']);
+  assert.deepEqual(await shortened(2600, 2900), ['1']);
   assert.deepEqual(await shortened(2700, 3000), ['1']);
 });
 

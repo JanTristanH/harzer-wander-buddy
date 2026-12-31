@@ -537,7 +537,9 @@ Die Tourenautomatik rechnet mit `BROUTER_URL` während der Suche nach (`srv/live
 Grenzen je Suche: 120 Anfragen und 8 Sekunden. Je Instanz stellen alle Suchen zusammen höchstens
 8 Anfragen gleichzeitig, und 4 Suchen rechnen nach; weitere suchen mit den gespeicherten
 Wegen. Einzelne Wege (Tour bearbeiten, Weg vom Standort) warten nicht hinter Suchen.
-Für diese Berechnungen fragt CAP nie Google.
+Für diese Berechnungen fragt CAP nie Google. Fehlt eine
+direkte Fahrt zwischen zwei Parkplätzen, fragt CAP Google nur, wenn auch die Suche ohne
+nachgerechnete Wege sie braucht.
 
 BRouter nur privat betreiben, da die Anfragen Standorte enthalten. Image, Größe,
 Zugriffsschutz und Kartenaktualisierung: [deploy/brouter](../../deploy/brouter/README.md).

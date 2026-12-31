@@ -166,13 +166,27 @@ test('the drives from the start and back are part of the answer only', async t =
   let slow;
   const [round] = await plan({ latitudeStart: '51.79', allowDriveInRoute: false });
   assert.deepEqual([round.driveThere, round.driveBack], Array(2).fill({ durationSeconds: 240, distanceMeters: 1500 }));
-  // Another order of the parking spots may need the drive p > r for other rounds: not from Google.
+  // Another order of the parking spots: the search without it needs the drive p > r as well.
   slow = '10.6,51.8';
   await DELETE.from('hwb.db.TravelTimes').where({ ID: { 'not in': seeded.map((row) => row.ID) } });
-  await plan({ latitudeStart: '51.79' });
+  assert.ok((await plan({ latitudeStart: '51.79', minStampCount: 2 })).length);
   assert.ok(requests.some(({ params }) => params.lonlats === '10.6,51.8|10.7,51.85'));
-  assert.equal(google.requests.length, 0);
+  assert.equal(google.requests.length, 1);
   assert.ok((await segments()).every(({ source }) => source !== 'osm'));
+});
+
+test('a drive that only a round with new walks needs is not asked from Google', async t => {
+  const requests = await fakeBRouter(t, (_, response) => response.writeHead(400).end('no track found at pass=0'));
+  const search = () => plan({ maxDuration: 2700, minStampCount: 2 });
+  assert.equal((await search()).length, 0);
+  const drive = ({ params }) => params.lonlats === '10.6,51.8|10.7,51.85' && params['profile:use_offroad'];
+  assert.ok(!requests.some(drive));
+  // As if an earlier search had stored them.
+  await INSERT.into('hwb.db.TravelTimes').entries([12, 13].map((n, i) => ({
+    ...seeded.find(({ ID }) => ID === uuid(n)), ID: uuid(21 + i), durationSeconds: 360, distanceMeters: 400, source: 'osm' })));
+  assert.equal((await search()).length, 0);
+  assert.ok(requests.some(drive));
+  assert.equal(google.requests.length, 0);
 });
 
 test('a slower but shorter walk is found and stays in the saved tour', async () => {

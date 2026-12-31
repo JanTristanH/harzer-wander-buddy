@@ -29,8 +29,8 @@ const MAX_EXTRA_SHARE = 0.08;
 const MIN_SPARED_METERS = 400;
 
 const pairOf = ({ fromPoi, toPoi }) => `${fromPoi}>${toPoi}`;
-const isAsGood = (one, other) => Number(one.durationSeconds) <= Number(other.durationSeconds)
-  && Number(one.distanceMeters) <= Number(other.distanceMeters);
+const isFaster = (one, other) => Number(one.durationSeconds) < Number(other.durationSeconds)
+  || (Number(one.durationSeconds) === Number(other.durationSeconds) && Number(one.distanceMeters) < Number(other.distanceMeters));
 const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
 let searches = 0;
@@ -111,7 +111,7 @@ function createLiveWays({ start, places, calculate, distanceBetween, toSegment, 
     segments,
     deadline,
 
-    /** The nearest parking spots by the time it takes to drive there, or the same array if that is their order. */
+    /** The nearest parking spots by the time it takes to drive there instead of by beeline. */
     async sortParking(nearest) {
       const parking = nearest.slice(0, MAX_COMPARED_PARKING);
       const distances = parking.map(spot => distanceBetween(start, spot));
@@ -121,13 +121,12 @@ function createLiveWays({ start, places, calculate, distanceBetween, toSegment, 
       const paces = times.flatMap((time, i) => (time === undefined ? [] : [time / Math.max(distances[i], 1)]));
       if (paces.length < parking.length / 2) return nearest;
       const pace = median(paces);
-      const sorted = parking.map((spot, i) => ({ spot, time: times[i] ?? distances[i] * pace }))
-        .sort((a, b) => a.time - b.time).map(({ spot }) => spot);
-      return sorted.every((spot, i) => spot === nearest[i]) ? nearest : sorted.concat(nearest.slice(MAX_COMPARED_PARKING));
+      return parking.map((spot, i) => ({ spot, time: times[i] ?? distances[i] * pace }))
+        .sort((a, b) => a.time - b.time).map(({ spot }) => spot).concat(nearest.slice(MAX_COMPARED_PARKING));
     },
 
     /**
-     * The edges with shorter walks where the best rounds would profit, or the same array. `findRounds(edges)`
+     * The edges with shorter walks where the best rounds would profit. `findRounds(edges)`
      * searches with estimates, and only the estimates it uses are calculated.
      */
     async shortenWalks(edges, isKnown, findRounds) {
@@ -155,9 +154,9 @@ function createLiveWays({ start, places, calculate, distanceBetween, toSegment, 
           const found = await walk(edge);
           if (!found) return;
           segments.set(found.segment.ID, found.segment);
-          if (!isAsGood(edge, found.edge)) shorter.set(edge, isAsGood(found.edge, edge) ? [found.edge] : [edge, found.edge]);
+          if (isFaster(found.edge, edge)) shorter.set(edge, found.edge);
         }));
-        if (shorter.size) current = current.flatMap(edge => shorter.get(edge) ?? [edge]);
+        current = current.map(edge => shorter.get(edge) ?? edge);
       }
       return current;
     },
@@ -253,4 +252,4 @@ function repeatedShare(lines) {
   return index ? repeated / index : 0;
 }
 
-module.exports = { isAsGood, limited, withLiveWays, createLiveWays, toLine, repeatedShare };
+module.exports = { isFaster, limited, withLiveWays, createLiveWays, toLine, repeatedShare };
