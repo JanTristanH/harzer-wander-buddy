@@ -37,8 +37,6 @@ it('finishes an open sign-in after a link with a foreign code', async () => {
   const { data, error } = await exchangeAuthCode('right');
   expect(error).toBeNull();
   expect(data.session?.user.id).toBe('alice');
-  // Used once: the verifier is gone after the sign-in.
-  expect(mockStorage.has(verifierKey)).toBe(false);
 });
 
 it('keeps the verifier of a sign-in that starts while a foreign code is still being checked', async () => {

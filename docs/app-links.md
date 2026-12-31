@@ -15,9 +15,9 @@ Nur dieser eine Pfad gehört der App. Alle anderen Adressen, auch die Web-App un
 
 | Fall | Rücksprung |
 | --- | --- |
-| Veröffentlichte App, Android und iOS ab 17.4 | Webadresse |
-| Veröffentlichte App, iOS vor 17.4 | Browser-Anmeldung über `harzerwanderbuddyapp://auth/callback`, E-Mail-Links über die Webadresse |
-| Entwicklung und Vorschau (anderes Backend) | `harzerwanderbuddyapp://auth/callback` |
+| App mit Produktionsbackend, Android und iOS ab 17.4 | Webadresse |
+| App mit Produktionsbackend, iOS vor 17.4 | Browser-Anmeldung über `harzerwanderbuddyapp://auth/callback`, E-Mail-Links über die Webadresse |
+| Entwicklung und Vorschau mit anderem Backend | `harzerwanderbuddyapp://auth/callback` |
 | Web-App | `<Adresse>/app/rnweb/auth/callback`, unverändert |
 
 Die App nimmt immer beide Adressen an. Hat das Handy die Domain noch nicht bestätigt, gibt es zwei Auswege:
@@ -43,8 +43,8 @@ Die App nimmt immer beide Adressen an. Hat das Handy die Domain noch nicht best�
 
    `harzerwanderbuddyapp://auth/callback` und die Web-Adresse stehen lassen.
 3. **Apple Developer → Identifiers** → `de.nordpfadsolutions.harzerwanderbuddy` → *Associated Domains* einschalten.
-   Das bestehende App-Store-Profil enthält diese Berechtigung nicht und muss neu erzeugt werden
-   (`npx eas-cli@latest credentials --platform ios`, Profil `production`). Sonst scheitert der iOS-Build an der Signatur.
+   Bestehende Provisioning-Profile enthalten diese Berechtigung nicht und müssen neu erzeugt werden
+   (`npx eas-cli@latest credentials --platform ios`, Profile `production` und `preview`). Sonst scheitert der iOS-Build an der Signatur.
 4. **Neue Builds** für iOS und Android erstellen. Ein OTA-Update reicht nicht.
 
 Apple liest die Datei über ein eigenes CDN, das neue Dateien innerhalb von 24 Stunden abholt. Deshalb erst das Backend
@@ -61,8 +61,8 @@ Supabase leitet dann auf die *Site URL* statt in die App. Liegt die Site URL sel
 
 ## Android-Zertifikate
 
-`assetlinks.json` enthält die drei Zertifikate der Play-Signatur (Play Console → App-Integrität). Der Upload-Schlüssel
-fehlt absichtlich: Direkt installierte EAS-Builds gelten damit als nicht bestätigt und nutzen die Ersatzseite.
+`assetlinks.json` enthält die drei Zertifikate der Play-Signatur (Play Console → App-Integrität) und den
+Upload-Schlüssel für direkt installierte EAS-Builds. Ändert sich ein Zertifikat, muss es hier ergänzt werden.
 
 ## Prüfen auf dem Gerät
 

@@ -26,7 +26,7 @@ test('association files are public JSON without redirects', async () => {
   const [{ relation, target }] = await (await load('/.well-known/assetlinks.json')).json();
   assert.deepEqual(relation, ['delegate_permission/common.handle_all_urls']);
   assert.equal(target.package_name, 'de.nordpfadsolutions.harzerwanderbuddy');
-  assert.equal(target.sha256_cert_fingerprints.length, 3);
+  assert.equal(target.sha256_cert_fingerprints.length, 4);
   for (const print of target.sha256_cert_fingerprints) assert.match(print, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 });
 

@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 /**
- * Only the released app belongs to this domain. The backend confirms that under /.well-known
+ * The app with our package name belongs to this domain. The backend confirms that under /.well-known
  * (backend/hwb/srv/app-links.js); the same host and path are declared in app.json.
  */
 const APP_LINK_ORIGIN = 'https://app.harzer-wander-buddy.de';
@@ -16,7 +16,7 @@ export type NativeRedirects = {
   scheme: string;
 };
 
-/** Development and staging apps use another backend, so their return address keeps the app's own scheme. */
+/** The domain belongs to the production backend. With any other backend the return address keeps the app's own scheme. */
 export function nativeRedirects(scheme: string, backendUrl: string): NativeRedirects {
   if (backendUrl !== APP_LINK_ORIGIN) return { email: scheme, browser: scheme, scheme };
   return { email: APP_LINK_CALLBACK, browser: supportsHttpsAuthSession() ? APP_LINK_CALLBACK : scheme, scheme };
