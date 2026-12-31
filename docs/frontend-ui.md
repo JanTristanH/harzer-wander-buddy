@@ -1,8 +1,8 @@
 # Frontend: gemeinsame Styles und Komponenten
 
 Geprüft auf `develop` (`cb7a0fe`, 29.10.2026). Hauptfrontend: Expo SDK 54,
-React 19, React Native 0.81, React Native Web. Die SAP-UI5-Administrationsapp
-unter `backend/hwb/app/frontendhwb` ist ein separates Frontend.
+React 19, React Native 0.81, React Native Web. Die frühere UI5-Weboberfläche
+wurde entfernt; der Admin-Bereich ist Teil der Expo-App.
 
 ## Befunde und Umsetzung
 

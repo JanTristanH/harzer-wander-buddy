@@ -59,8 +59,9 @@ app_metadata.roles**, nur `admin`/`moderator`; user_metadata, alte JWT-Rollen un
 Auth0-Namespaceclaims verleihen keine Rechte. Die UI orientiert sich am aktuellen
 CAP-Profil. Eigentümerprüfungen verwenden weiter die interne ID.
 
-Der alte UI5-Cookie-/OIDC-Login ist stillgelegt. Seine statischen Einstiegspunkte
-und Abhängigkeiten leiten auf `/app/rnweb/login` weiter. Die gepflegte Web-App
+Der alte UI5-Cookie-/OIDC-Login ist stillgelegt und die UI5-Oberfläche entfernt.
+`/login`, `/logout` und `/callback` leiten auf `/app/rnweb/login` weiter, die alten
+Adressen unter `/app/frontendhwb` und `/frontendhwb` auf `/app/rnweb/`. Die gepflegte Web-App
 verwendet Bearer-Authentifizierung; CSV-Gesamtexport benötigt weiterhin Admin.
 Es gibt keine neue Browser-Cookie-Sitzung mit CSRF-Risiko.
 
