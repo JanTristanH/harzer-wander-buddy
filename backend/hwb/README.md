@@ -512,13 +512,21 @@ BRouter. Gehzeiten entsprechen bei allen Routen 4 km/h ohne Steigungszuschlag
 (mindestens 60 Sekunden bei positiver Distanz).
 
 Autowege versucht CAP zuerst mit `car-fast`, dann zusätzlich mit
-`profile:use_offroad=1`. Ohne passenden Weg fragt CAP Google und versucht BRouter
-mit Anfang, Mitte und Ende der Google-Linie als Zwischenpunkten. Liefert auch
-dieser Versuch keinen passenden Weg, verwendet CAP die Google-Linie. Bei Ausfall
-von BRouter und ohne `BROUTER_URL` übernimmt Google die Routenberechnung.
+`profile:use_offroad=1`. Ohne passenden Weg, bei Ausfall von BRouter und ohne
+`BROUTER_URL` übernimmt Google die Routenberechnung. Eine Anfrage darf 10 Sekunden
+dauern; nach drei Fehlern fragt CAP im selben Lauf nur noch Google. Für Wege ab dem
+Standort eines Nutzers fragt CAP mit `BROUTER_URL` nie Google, sondern nennt
+ersatzweise die Luftlinie.
 
-BRouter nur privat betreiben, da die Anfragen Standorte enthalten. Datenquelle
-© OpenStreetMap-Mitwirkende, [ODbL](https://www.openstreetmap.org/copyright).
+Die Koordinaten stehen im Inhalt einer POST-Anfrage und nicht in der Adresse, damit
+sie nicht in Zugriffsprotokollen landen. BRouter braucht dafür
+`-DusePOSTRequests=true`. Liegt der Dienst auf Cloud Run (`*.run.app`), schickt CAP
+das ID-Token seines Dienstkontos mit.
+
+BRouter nur privat betreiben, da die Anfragen Standorte enthalten. Image, Größe,
+Zugriffsschutz und Kartenaktualisierung: [deploy/brouter](../../deploy/brouter/README.md).
+Mit BRouter berechnete Wege liefern `source: 'osm'`. Die App nennt dann
+© OpenStreetMap-Mitwirkende ([ODbL](https://www.openstreetmap.org/copyright)).
 
 ## Google-Maps-Budgets
 

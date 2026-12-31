@@ -50,8 +50,12 @@ export function buildTourGpx(name: string, path: TourPathEntry[], exportMode: To
   const tracks = exportMode === 'connected'
     ? [track(name, points, legs.every(leg => leg.type === legs[0].type) ? legs[0].type : undefined)]
     : legs.map((leg, index) => track(`${name} – Etappe ${index + 1}`, leg.points, leg.type));
+  // GPX 1.1 wants the name before the copyright of the data.
+  const copyright = path.some((entry) => entry.travelTime?.source === 'osm')
+    ? '<copyright author="OpenStreetMap-Mitwirkende"><license>https://www.openstreetmap.org/copyright</license></copyright>'
+    : '';
   return {
     fileName: `${name.normalize('NFC').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'Tour'}.gpx`,
-    content: `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Harzer Wander Buddy" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${xml(name)}</name></metadata>\n${tracks.join('\n')}\n</gpx>\n`,
+    content: `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Harzer Wander Buddy" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${xml(name)}</name>${copyright}</metadata>\n${tracks.join('\n')}\n</gpx>\n`,
   };
 }

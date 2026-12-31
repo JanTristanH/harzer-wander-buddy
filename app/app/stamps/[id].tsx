@@ -55,6 +55,7 @@ import Markdown from 'react-native-markdown-display';
 import { GestureDetector, type GestureType, type LegacyComposedGesture } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
+import { RouteSourceNote } from '@/components/route-source-note';
 import { SectionCard } from '@/components/section-card';
 import { AppColors, OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -2303,6 +2304,7 @@ function StampDetailContent() {
                         </View>
                       )}
                     </SectionCard>
+                    <RouteSourceNote sources={[routeToCurrentPositionQuery.data, ...detail.nearbyParking, ...detail.nearbyStamps].map((route) => route?.source)} />
                   </View>
 
                   <View style={[styles.tabPanel, activeTab !== 'visits' && styles.tabPanelHidden]}>

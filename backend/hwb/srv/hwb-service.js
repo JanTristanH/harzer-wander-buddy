@@ -938,13 +938,13 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   // selected existing legs, so the update response can redraw the saved route.
   if (aTravelTimesWithPositionString.length) {
     const geometries = await SELECT.from(TravelTimes)
-      .columns('ID', 'positionString')
+      .columns('ID', 'positionString', 'source')
       .where({ ID: { in: aTravelTimesWithPositionString.map(route => route.ID) } });
-    const geometryById = new Map(
-      geometries.map(route => [route.ID, compactPositionString(route.positionString)])
-    );
+    const geometryById = new Map(geometries.map(route => [route.ID, route]));
     aTravelTimesWithPositionString = aTravelTimesWithPositionString.map(route => ({
-      ...route, positionString: geometryById.get(route.ID)
+      ...route,
+      positionString: compactPositionString(geometryById.get(route.ID)?.positionString),
+      source: geometryById.get(route.ID)?.source ?? null
     }));
   }
 
@@ -1261,7 +1261,7 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
   // Unused ones are kept as well: the next search must not pay for them again.
   await directDrives.store();
   const geometry = ids.length ? await SELECT.from(db.TravelTimes)
-    .columns('ID', 'positionString', 'elevationGain', 'elevationLoss')
+    .columns('ID', 'positionString', 'elevationGain', 'elevationLoss', 'source')
     .where({ ID: { in: ids } }) : [];
   const geometryById = new Map(
     geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
@@ -1278,6 +1278,7 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
         ...edge,
         elevationGain: geometryById.get(edge.ID)?.elevationGain ?? null,
         elevationLoss: geometryById.get(edge.ID)?.elevationLoss ?? null,
+        source: geometryById.get(edge.ID)?.source ?? null,
       })),
     }, geometryById)),
     searchLimited,
@@ -1372,7 +1373,8 @@ function toDirectDriveRow(fromPoi, toPoi, response) {
   // The ID follows from the content: the same answer never adds a second row, and
   // a changed one never alters a segment that saved tours use.
   const ID = uuidv5([fromPoi, toPoi, durationSeconds, distanceMeters, positionString].join('|'), DIRECT_DRIVE_NAMESPACE);
-  return { ID, fromPoi, toPoi, durationSeconds, distanceMeters, travelMode: 'drive', positionString };
+  return { ID, fromPoi, toPoi, durationSeconds, distanceMeters, travelMode: 'drive', positionString,
+    source: response.source ?? null };
 }
 
 // The relaxation a request actually ended with, with the real values the app shows.
@@ -1446,7 +1448,7 @@ async function getRouteToStampFromPosition(req) {
     route = await calculateRoute(
       { latitude, longitude },
       { latitude: targetLatitude, longitude: targetLongitude },
-      'walk'
+      'walk', undefined, { privatePosition: true }
     );
   } catch (error) {
     console.error('getRouteToStampFromPosition route calculation failed, using fallback:', error);
@@ -1491,6 +1493,7 @@ async function getRouteToStampFromPosition(req) {
     // null means unknown; 0 is a measured value.
     elevationGainMeters: roundedOrNull(elevationResult?.elevationGain),
     elevationLossMeters: roundedOrNull(elevationResult?.elevationLoss),
+    source: isStraightLine ? null : route.source ?? null,
     isStraightLine
   };
 }
@@ -1736,6 +1739,7 @@ async function getTravelTimes(box, neighborPois, travelMode, routeBudget = creat
           durationSeconds: route.duration.split('s')[0],
           distanceMeters: route.distanceMeters,
           travelMode,
+          source: oRoute.source ?? null,
           //Waypoint Route
           positionString: mapPolyLineToPositionString(route.polyline.geoJsonLinestring.coordinates)
         };
@@ -1767,13 +1771,15 @@ function mapPolyLineToPositionString(aCoordinates) {
   return compactPositionString(raw);
 }
 
-async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget(), { timeout = 0 } = {}) {
+async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget(), { timeout = 0, privatePosition = false } = {}) {
   if (!pointA || !pointB) {
     throw new Error("Point A or B is missing");
   }
   if (!consumeRouteBudget(routeBudget)) return null;
 
   const signal = timeout ? AbortSignal.timeout(timeout) : undefined;
+  // Leaves Google the other half when BRouter does not answer.
+  const brouterSignal = timeout ? AbortSignal.timeout(Math.ceil(timeout / 2)) : undefined;
   const mode = travelMode.toLowerCase();
   const walk = mode === 'walk';
   const points = [pointA, pointB].map(({ longitude, latitude }) => [Number(longitude), Number(latitude)]);
@@ -1785,24 +1791,20 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
     console.warn('[brouter]', error.message);
   }
 
-  const getBRouter = async (waypoints, offroad) => {
-    const route = await fetchBRouterRoute(baseUrl, waypoints, { walk, offroad, signal });
+  const getBRouter = async (offroad) => {
+    const route = await fetchBRouterRoute(baseUrl, points, { walk, offroad, signal: brouterSignal });
     const coordinates = route?.polyline.geoJsonLinestring.coordinates;
     if (!walk && coordinates && ![coordinates[0], coordinates.at(-1)].every(([lon, lat], index) =>
       distanceInMeters(lat, lon, points[index][1], points[index][0]) <= 200)) return null;
     return route;
   };
 
-  let tryGoogleWaypoints = false;
   let result;
   if (baseUrl && (walk || mode === 'drive')) {
     try {
-      const route = await getBRouter(points) || (!walk && !signal?.aborted && await getBRouter(points, true));
-      if (route) result = { routes: [route] };
-      else {
-        console.info('[brouter] No usable route.');
-        tryGoogleWaypoints = !walk;
-      }
+      const route = await getBRouter(false) || (!walk && await getBRouter(true));
+      if (route) result = { routes: [route], source: 'osm' };
+      else console.info('[brouter] No usable route.');
       routeBudget.brouterFailures = 0;
     } catch (error) {
       // Do not wait for an unreachable BRouter again for every remaining route.
@@ -1812,23 +1814,9 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
     }
   }
 
-  if (!result && !signal?.aborted) {
+  // Whoever runs BRouter keeps the positions of users to themselves, even when it fails.
+  if (!result && !signal?.aborted && !(privatePosition && process.env.BROUTER_URL?.trim())) {
     result = await calculateGoogleRoute(pointA, pointB, travelMode, routeBudget, signal);
-    const line = result?.routes?.[0]?.polyline?.geoJsonLinestring?.coordinates;
-    if (tryGoogleWaypoints && !signal?.aborted && Array.isArray(line) && line.length >= 2 && line.every(point =>
-      Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))) {
-      const first = line[0];
-      const last = line.at(-1);
-      const middle = line.length > 2 ? line[Math.floor(line.length / 2)]
-        : first.map((value, index) => (value + last[index]) / 2);
-      try {
-        const route = await getBRouter([first, middle, last], true);
-        if (route) result = { routes: [route] };
-        else console.info('[brouter] No usable route via Google waypoints.');
-      } catch (error) {
-        console.warn('[brouter] Route via Google waypoints failed:', error.message);
-      }
-    }
   }
 
   if (walk) {

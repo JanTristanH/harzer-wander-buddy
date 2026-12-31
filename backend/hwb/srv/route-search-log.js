@@ -1,9 +1,9 @@
 const cds = require('@sap/cds');
 
-// The server log names a route search but never its start. That includes rejected input and
+// The server log never contains the position a route starts from. That includes rejected input and
 // the former GET calls of older app versions, which now end with 404.
 const FORMER_SEARCH = /^(.*?\bcalculate(?:Guest)?HikingRoute)\b.*$/s;
-const START = /^(?:latitude|longitude)Start$/;
+const START = /^(?:latitude|longitude)(?:Start)?$/;
 
 function redact(arg) {
   if (typeof arg === 'string') return arg.replace(FORMER_SEARCH, '$1');
