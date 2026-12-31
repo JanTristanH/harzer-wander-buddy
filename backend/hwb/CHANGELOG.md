@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.1.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v4.0.0...cap-v4.1.0) (2026-12-31)
+
+
+### Features
+
+* **cap:** Privaten BRouter-Dienst für Wege vorbereiten und Quelle nennen ([#634](https://github.com/JanTristanH/harzer-wander-buddy/issues/634)) ([8170389](https://github.com/JanTristanH/harzer-wander-buddy/commit/817038905ac3a784d3dbc421c1da056d6d20a64b))
+* Tourenautomatik mit kürzeren Wegen und echter An- und Rückfahrt ([#638](https://github.com/JanTristanH/harzer-wander-buddy/issues/638)) ([893d2d1](https://github.com/JanTristanH/harzer-wander-buddy/commit/893d2d13dc20a219f90b2bff19b1a2be29fe917f))
+
 ## [4.0.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.10.2...cap-v4.0.0) (2026-12-31)
 
 
