@@ -5,7 +5,7 @@ ARG BROUTER_VERSION=1.7.11
 ARG BROUTER_SHA256=d90c0849020d93bec4e0c194f5904b65b768db7a1af72cac3390d9cde7b2693e
 # 5 x 5 degrees each: the Harz and the way there from Kassel, Hannover, Berlin or Leipzig.
 ARG SEGMENTS="E5_N50 E10_N50"
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl patch unzip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /download
 RUN curl -fsSL --retry 2 -o brouter.zip \
@@ -16,6 +16,9 @@ RUN curl -fsSL --retry 2 -o brouter.zip \
     && cp "brouter-${BROUTER_VERSION}/brouter-${BROUTER_VERSION}-all.jar" /app/brouter.jar \
     && cd "brouter-${BROUTER_VERSION}/profiles2" \
     && cp hiking-mountain.brf car-fast.brf lookups.dat /app/profiles/
+# Adds the option use_restricted, see README.md.
+COPY car-fast.patch ./
+RUN patch /app/profiles/car-fast.brf car-fast.patch
 # Map data has no versions: every build takes the current files and notes their date.
 RUN for segment in $SEGMENTS; do \
       curl -fsSL --retry 2 -R -o "/app/segments/$segment.rd5" \

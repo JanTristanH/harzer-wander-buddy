@@ -120,7 +120,7 @@ test('a chain is delivered as one direct drive that can be saved and drawn', asy
   assert.deepEqual(links.map((link) => link.travelTime_ID), route.path.map((link) => link.travelTime_ID));
 });
 
-test('a missed direct drive retries with off-road routing and then stays with Google', async t => {
+test('a missed direct drive retries with restricted and then off-road routing and then stays with Google', async t => {
   const detour = [[10.4, 51.8, 500], [10.7, 51.85, 600]];
   const requests = await fakeBRouter(t, (_, response) => {
     if (!requests.at(-1).params['profile:use_offroad']) response.writeHead(400).end('target island detected for section 0');
@@ -133,8 +133,8 @@ test('a missed direct drive retries with off-road routing and then stays with Go
   let drive = await driveOf();
   // The search also asks for the drive from the start, which is at the same place.
   const attempts = requests.filter(({ params }) => params.lonlats === '10.6,51.8|10.7,51.85')
-    .map(({ params }) => [params.profile, params['profile:use_offroad']].join(' '));
-  assert.deepEqual([...new Set(attempts)].sort(), ['car-fast ', 'car-fast 1']);
+    .map(({ params }) => Object.keys(params).find(name => name.startsWith('profile:')) ?? params.profile);
+  assert.deepEqual([...new Set(attempts)], ['car-fast', 'profile:use_restricted', 'profile:use_offroad']);
   assert.equal(google.requests.length, 1);
   assert.equal(Number(drive.durationSeconds), 420);
   assert.equal(drive.source, null);
@@ -159,8 +159,9 @@ test('the drives from the start and back are part of the answer only', async t =
   assert.equal(google.requests.length, 1);
   google.requests = [];
   const requests = await fakeBRouter(t, (_, response) => {
-    const { lonlats, profile } = requests.at(-1).params;
-    if (profile !== 'car-fast' || !lonlats.includes('10.6,51.79')) response.writeHead(400).end('no track found at pass=0');
+    const { lonlats, profile, 'profile:use_restricted': restricted } = requests.at(-1).params;
+    // The parking spots lie at a road that only this option opens.
+    if (profile !== 'car-fast' || !restricted || !lonlats.includes('10.6,51.79')) response.writeHead(400).end('no track found at pass=0');
     else sendRoute(response, lonlats.split('|').map(point => [...point.split(',').map(Number), 500]), 1500, slow && lonlats.endsWith(slow) ? 900 : 240);
   });
   let slow;

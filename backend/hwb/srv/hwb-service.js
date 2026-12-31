@@ -1902,8 +1902,8 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
 
   // A trip from the position of a user may start at the next road.
   const maxGap = fromPosition ? 1000 : 200;
-  const getBRouter = async (offroad) => {
-    const route = await fetchBRouterRoute(baseUrl, points, { walk, offroad, alternative, signal: brouterSignal });
+  const getBRouter = async (option) => {
+    const route = await fetchBRouterRoute(baseUrl, points, { walk, option, alternative, signal: brouterSignal });
     const coordinates = route?.polyline.geoJsonLinestring.coordinates;
     if (!walk && coordinates && ![coordinates[0], coordinates.at(-1)].every(([lon, lat], index) =>
       distanceInMeters(lat, lon, points[index][1], points[index][0]) <= maxGap)) return null;
@@ -1913,7 +1913,9 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
   let result;
   if (baseUrl && (walk || mode === 'drive')) {
     try {
-      const route = await getBRouter(false) || (!walk && !fromPosition && await getBRouter(true));
+      // Some parking spots lie at a road that the map data shows as closed (deploy/brouter/README.md).
+      const route = await getBRouter() || (!walk && (await getBRouter('use_restricted')
+        || (!fromPosition && await getBRouter('use_offroad'))));
       if (route) result = { routes: [route], source: 'osm' };
       else console.info('[brouter] No usable route.');
       routeBudget.brouterFailures = 0;
