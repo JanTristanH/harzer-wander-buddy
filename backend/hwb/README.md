@@ -525,7 +525,7 @@ das ID-Token seines Dienstkontos mit.
 
 Die Tourenautomatik rechnet mit `BROUTER_URL` während der Suche nach (`srv/live-ways.js`):
 
-- Parkplätze in der Nähe des Starts sortiert sie nach echter Fahrzeit statt Luftlinie.
+- Die zehn nächsten Parkplätze sortiert sie nach echter Fahrzeit statt Luftlinie.
 - Gespeicherte Fußwege mit mehr als dem 1,5-Fachen der Luftlinie berechnet sie neu,
   wenn eine gute Runde davon profitieren könnte. Kürzere Wege kommen als neue Zeile dazu,
   bestehende Touren behalten ihre.

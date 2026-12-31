@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createLiveWays, withLiveWays, repeatedShare, toLine } = require('../srv/live-ways');
+const { limited, createLiveWays, withLiveWays, repeatedShare, toLine } = require('../srv/live-ways');
 
 const places = new Map([['p', { ID: 'p', x: 0 }], ['q', { ID: 'q', x: 3000 }], ['a', { ID: 'a', x: 1000 }], ['b', { ID: 'b', x: 2000 }]]);
 const positionString = '10.5;51.8;0;10.5;51.81;0;';
@@ -19,7 +19,8 @@ function live(calculate, start = { x: -100 }) {
 }
 
 test('parking spots nearby are sorted by the time to drive there', async () => {
-  const parking = [{ NeighborsID: 'p', x: 0 }, { NeighborsID: 'q', x: 3000 }];
+  // The view gives every row the ID of the search.
+  const parking = [{ ID: 'search', NeighborsID: 'p', x: 0 }, { ID: 'search', NeighborsID: 'q', x: 3000 }];
   const slowTo = slow => live(async (_, to) => response(to.x === slow ? 1800 : 300, 1000));
   assert.deepEqual((await slowTo(0).sortParking(parking)).map(spot => spot.NeighborsID), ['q', 'p']);
   assert.deepEqual((await slowTo(3000).sortParking(parking)).map(spot => spot.NeighborsID), ['p', 'q']);
@@ -97,4 +98,18 @@ test('the service gets at most eight requests at a time and serves four searches
   done();
   assert.deepEqual(await Promise.all(searches), [true, true, true, true, false]);
   assert.equal(most, 8);
+});
+
+test('a request that waits for a place gives up when its time is over', async () => {
+  let free;
+  const busy = Array.from({ length: 8 }, () => limited(Date.now() + 5000, () => new Promise(resolve => {
+    const before = free;
+    free = () => { before?.(); resolve(); };
+  })));
+  assert.equal(await limited(Date.now() + 20, () => assert.fail()), null);
+  const next = limited(Date.now() + 5000, async timeout => timeout > 0);
+  free();
+  assert.equal(await next, true);
+  await Promise.all(busy);
+  assert.equal(await limited(Date.now() + 1000, async () => 'free'), 'free');
 });

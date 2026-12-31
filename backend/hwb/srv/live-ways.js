@@ -10,7 +10,8 @@ const MAX_REQUESTS_PER_SEARCH = 120;
 const TIMEOUT_MS = 8000;
 // Leaves time for the walks when the service has to start first.
 const PARKING_TIMEOUT_MS = 4000;
-// From farther away 20 drives take too long, and the order hardly matters.
+// More drives take too long, and from farther away the order hardly matters.
+const MAX_COMPARED_PARKING = 10;
 const MAX_PARKING_DISTANCE = 15_000;
 
 // A stored walk this much longer than the beeline may be a detour. Until it is known, the
@@ -33,11 +34,22 @@ const median = values => values.sort((a, b) => a - b)[Math.floor(values.length /
 let searches = 0;
 let running = 0;
 const queue = [];
-async function limited(task) {
-  if (running >= MAX_PARALLEL_REQUESTS) await new Promise(resolve => queue.push(resolve));
-  else running += 1;
+/** Runs `task(timeout)` when a place is free, or returns null when `until` is over before. */
+async function limited(until, task, now = Date.now) {
+  if (running >= MAX_PARALLEL_REQUESTS) {
+    const hasPlace = await new Promise(resolve => {
+      const enter = () => { clearTimeout(timer); resolve(true); };
+      const timer = setTimeout(() => {
+        queue.splice(queue.indexOf(enter), 1);
+        resolve(false);
+      }, Math.max(until - now(), 0));
+      queue.push(enter);
+    });
+    if (!hasPlace) return null;
+  } else running += 1;
   try {
-    return await task();
+    const timeout = Math.floor(until - now());
+    return timeout > 0 ? await task(timeout) : null;
   } finally {
     // The next request takes over the place.
     if (queue.length) queue.shift()();
@@ -65,12 +77,11 @@ function createLiveWays({ start, places, calculate, distanceBetween, toSegment, 
   const segments = new Map();
   let requests = 0;
 
-  const request = (from, to, mode, { until = deadline, alternative } = {}) => limited(async () => {
-    const timeout = Math.floor(until - now());
-    if (timeout <= 0 || requests >= MAX_REQUESTS_PER_SEARCH) return null;
+  const request = (from, to, mode, { until = deadline, alternative } = {}) => limited(until, async timeout => {
+    if (requests >= MAX_REQUESTS_PER_SEARCH) return null;
     requests += 1;
     return calculate(from, to, mode, { timeout, alternative });
-  });
+  }, now);
 
   async function walk(edge, alternative) {
     const { fromPoi, toPoi, name, toPoiType } = edge;
@@ -91,26 +102,29 @@ function createLiveWays({ start, places, calculate, distanceBetween, toSegment, 
     }));
     return drives.get(key);
   }
-  const driveThere = (spot, until) => drive(start, spot, `>${spot.ID ?? spot.NeighborsID}`, until);
+  // `ID` of a row of the parking view is the one of the search.
+  const driveThere = (spot, until) => drive(start, spot, `>${spot.NeighborsID ?? spot.ID}`, until);
 
   return {
     segments,
+    deadline,
 
-    /** Parking spots by the time it takes to drive there instead of by beeline. */
-    async sortParking(parking) {
+    /** The nearest parking spots by the time it takes to drive there instead of by beeline. */
+    async sortParking(nearest) {
+      const parking = nearest.slice(0, MAX_COMPARED_PARKING);
       const distances = parking.map(spot => distanceBetween(start, spot));
-      if (!(Math.min(...distances) <= MAX_PARKING_DISTANCE)) return parking;
+      if (!(Math.min(...distances) <= MAX_PARKING_DISTANCE)) return nearest;
       const until = Math.min(deadline, now() + PARKING_TIMEOUT_MS);
       const times = await Promise.all(parking.map(async spot => (await driveThere(spot, until))?.durationSeconds));
       const paces = times.flatMap((time, i) => (time === undefined ? [] : [time / Math.max(distances[i], 1)]));
-      if (paces.length < parking.length / 2) return parking;
+      if (paces.length < parking.length / 2) return nearest;
       const pace = median(paces);
       return parking.map((spot, i) => ({ spot, time: times[i] ?? distances[i] * pace }))
-        .sort((a, b) => a.time - b.time).map(({ spot }) => spot);
+        .sort((a, b) => a.time - b.time).map(({ spot }) => spot).concat(nearest.slice(MAX_COMPARED_PARKING));
     },
 
     /**
-     * The edges with shorter walks where the best rounds would profit. `findRounds(edges)`
+     * The edges with shorter walks where the best rounds would profit, or the same array. `findRounds(edges)`
      * searches with estimates, and only the estimates it uses are calculated.
      */
     async shortenWalks(edges, isKnown, findRounds) {
@@ -140,7 +154,7 @@ function createLiveWays({ start, places, calculate, distanceBetween, toSegment, 
           segments.set(found.segment.ID, found.segment);
           if (found.edge.durationSeconds < edge.durationSeconds) shorter.set(edge, found.edge);
         }));
-        current = current.map(edge => shorter.get(edge) ?? edge);
+        if (shorter.size) current = current.map(edge => shorter.get(edge) ?? edge);
       }
       return current;
     },
@@ -236,4 +250,4 @@ function repeatedShare(lines) {
   return index ? repeated / index : 0;
 }
 
-module.exports = { withLiveWays, createLiveWays, toLine, repeatedShare };
+module.exports = { limited, withLiveWays, createLiveWays, toLine, repeatedShare };

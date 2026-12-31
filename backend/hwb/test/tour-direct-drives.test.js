@@ -165,8 +165,28 @@ test('the drives from the start and back are part of the answer only', async t =
   });
   const [round] = await plan({ latitudeStart: '51.79', allowDriveInRoute: false });
   assert.deepEqual([round.driveThere, round.driveBack], Array(2).fill({ durationSeconds: 240, distanceMeters: 1500 }));
+  // BRouter sorted the parking spots, so another round may need the drive p > r: not from Google.
+  await DELETE.from('hwb.db.TravelTimes').where({ ID: { 'not in': seeded.map((row) => row.ID) } });
+  await plan({ latitudeStart: '51.79' });
+  assert.ok(requests.some(({ params }) => params.lonlats === '10.6,51.8|10.7,51.85'));
   assert.equal(google.requests.length, 0);
   assert.ok((await segments()).every(({ source }) => source !== 'osm'));
+});
+
+test('a slower but shorter walk is found and stays in the saved tour', async () => {
+  const shorter = { ...seeded.find(({ ID }) => ID === uuid(14)), ID: uuid(20), durationSeconds: 330, distanceMeters: 400 };
+  await INSERT.into('hwb.db.TravelTimes').entries(shorter);
+  const [route] = await plan({ maxDistance: 1150, allowDriveInRoute: false });
+  const ids = [20, 15].map(uuid).join(';');
+  assert.equal(route.idListTravelTimes, ids);
+  const response = await fetch(`${server.url}/odata/v4/api/Tours`, {
+    method: 'POST', headers, body: JSON.stringify({ name: 'Kurz', idListTravelTimes: ids }),
+  });
+  const { ID } = await response.json();
+  const edit = await fetch(`${server.url}/odata/v4/api/updateTourByPOIList`, {
+    method: 'POST', headers, body: JSON.stringify({ TourID: ID, POIList: [p, a, p].join(';') }),
+  });
+  assert.equal((await edit.json()).idListTravelTimes, ids);
 });
 
 test('existing segments stay as they are and a repeated search needs no request', async () => {
