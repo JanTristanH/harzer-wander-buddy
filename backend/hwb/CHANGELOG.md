@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.0.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.10.2...cap-v4.0.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **app:** Tourensuche auf POST-Anfrage umstellen ([#625](https://github.com/JanTristanH/harzer-wander-buddy/issues/625))
+
+### Features
+
+* **app:** Anmeldung über die Webadresse in die App zurückführen ([#629](https://github.com/JanTristanH/harzer-wander-buddy/issues/629)) ([c4cd5bf](https://github.com/JanTristanH/harzer-wander-buddy/commit/c4cd5bf8f2229c57f5feea72dd98da00b1d52a17))
+* **cap:** Datenschutzerklärung und Nutzungshinweise in einer Fassung zusammenführen ([#624](https://github.com/JanTristanH/harzer-wander-buddy/issues/624)) ([d5b47ba](https://github.com/JanTristanH/harzer-wander-buddy/commit/d5b47ba771569ed5b31f188bd942e518561cac55))
+* **cap:** Gehzeiten mit 4 km/h rechnen und Wege über eigenen BRouter ermöglichen ([#628](https://github.com/JanTristanH/harzer-wander-buddy/issues/628)) ([f3b77c6](https://github.com/JanTristanH/harzer-wander-buddy/commit/f3b77c66cb9584dc71ce4092aa6127f4c0911efa))
+* **cap:** Telefonnummer im Impressum nennen ([#620](https://github.com/JanTristanH/harzer-wander-buddy/issues/620)) ([d1e5f07](https://github.com/JanTristanH/harzer-wander-buddy/commit/d1e5f07e9957bd54cd2f825bfa9758132ffbc385))
+
+
+### Bug Fixes
+
+* **app:** Tourensuche auf POST-Anfrage umstellen ([#625](https://github.com/JanTristanH/harzer-wander-buddy/issues/625)) ([e9a228a](https://github.com/JanTristanH/harzer-wander-buddy/commit/e9a228a6c55d457c8c4994998bf391ab58881c52))
+
 ## [3.10.2](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.10.1...cap-v3.10.2) (2026-12-29)
 
 
