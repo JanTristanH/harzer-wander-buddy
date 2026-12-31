@@ -197,6 +197,7 @@ function skipBearerAuth(req, res, next) {
 
 cds.on("bootstrap", (app) => {
   app.disable("x-powered-by");
+  require("./route-search-log").keepRouteStartsOutOfLogs();
   // Apply before static files, authentication redirects and CAP routes.
   app.use(compression({
     threshold: 256,

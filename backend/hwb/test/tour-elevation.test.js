@@ -67,8 +67,8 @@ for (const name of names) {
 }
 
 test('suggestions tell missing elevation from 0 m', async () => {
-  const query = "maxDepth=2,maxDuration=1200,maxDistance=10000,minStampCount=1,allowDriveInRoute=false,latitudeStart='51.8',longitudeStart='10.6'";
-  const { results } = await api(`calculateHikingRoute(${query})`);
+  const search = { maxDepth: 2, maxDuration: 1200, maxDistance: 10000, minStampCount: 1, allowDriveInRoute: false, latitudeStart: '51.8', longitudeStart: '10.6' };
+  const { results } = await post('searchHikingRoutes', search);
   assert.equal(results.length, names.length);
   for (const name of names) {
     const route = results.find(result => result.path[0].travelTime.toPoi === cases[name].stamp);

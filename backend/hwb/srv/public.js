@@ -5,8 +5,8 @@ const { createGuestRouteLimiter, validateGuestParameters } = require("./guest-ro
 module.exports = class extends cds.ApplicationService {
   init() {
     const limitGuestRoutes = createGuestRouteLimiter();
-    this.on("calculateGuestHikingRoute", async req => {
-      // The URL carries the guest's start coordinates: keep it out of shared caches.
+    this.on("searchGuestHikingRoutes", async req => {
+      // The answer depends on the guest's start: keep it out of shared caches.
       req.http?.res?.setHeader("Cache-Control", "no-store");
       let params;
       try {

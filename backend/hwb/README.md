@@ -309,7 +309,10 @@ npm run download-csv-exports -- \
 
 ## Tourenautomatik: API-Vertrag
 
-`calculateHikingRoute` liefert `{ results, searchLimited }`. `maxDuration` ist das
+Die App sucht per POST mit den Angaben im Anfrageinhalt: `searchHikingRoutes` (angemeldet)
+und `searchGuestHikingRoutes` (Gäste, Dienst `public`).
+
+Die Suche liefert `{ results, searchLimited }`. `maxDuration` ist das
 Zeitbudget in Sekunden inklusive Rückweg und optionaler Fahrten zwischen
 Parkplätzen; die Anreise zum ersten Parkplatz und Pausen sind nicht enthalten.
 Die Suche darf mehrere gespeicherte Fahrten zwischen Parkplätzen verketten. Vor der

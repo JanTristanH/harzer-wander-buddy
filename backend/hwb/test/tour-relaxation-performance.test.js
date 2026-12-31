@@ -56,17 +56,17 @@ test('a relaxed search from Hannover over the full seed graph stays within the 1
     groupFilterStampings: '',
     ensureResult: true,
   };
-  const parameters = Object.entries(values)
-    .map(([key, value]) => `${key}=${typeof value === 'string' ? `'${value}'` : value}`)
-    .join(',');
   const started = Date.now();
   const response = await fetch(
-    `${server.url}/odata/v4/api/calculateHikingRoute(${encodeURI(parameters)})`,
+    `${server.url}/odata/v4/api/searchHikingRoutes`,
     {
+      method: 'POST',
       headers: {
         authorization: `Basic ${Buffer.from('alice:pass').toString('base64')}`,
         accept: 'application/json',
+        'content-type': 'application/json',
       },
+      body: JSON.stringify(values),
     }
   );
   const body = await response.json();
