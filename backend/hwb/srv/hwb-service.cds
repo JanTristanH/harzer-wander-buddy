@@ -32,6 +32,7 @@ service api @(requires: 'authenticated-user') {
         travelMode          : String(128);
         name                : String;
         positionString      : LargeString;
+        source              : String(10);
         order               : Integer;
     };
 
@@ -50,6 +51,7 @@ service api @(requires: 'authenticated-user') {
             distanceMeters  : Integer64;
             elevationGain   : Double;
             elevationLoss   : Double;
+            source          : String(10);
         };
     };
 
@@ -81,7 +83,16 @@ service api @(requires: 'authenticated-user') {
         rank       : Integer;
     };
 
+    type HikingRouteDrive {
+        durationSeconds     : Integer64;
+        distanceMeters      : Integer64;
+    };
+
     type HikingRouteResult {
+        // The drives from the start to the round and back, which its duration leaves out.
+        // Missing when they are unknown.
+        driveThere          : HikingRouteDrive;
+        driveBack           : HikingRouteDrive;
         previewSvg          : LargeString;
         stampCount          : Integer;
         matchingStampCount  : Integer;
@@ -103,6 +114,8 @@ service api @(requires: 'authenticated-user') {
         // null when unknown, always for a straight line.
         elevationGainMeters : Integer64;
         elevationLossMeters : Integer64;
+        // 'osm' when the route comes from OpenStreetMap data.
+        source              : String(10);
         // No walking route found: distance and duration describe the straight line.
         isStraightLine      : Boolean;
     };

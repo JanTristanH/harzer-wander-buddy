@@ -164,6 +164,14 @@ export function formatTourDistance(meters: number | null) {
     : `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
 }
 
+/** The trip by car to the round and back, or null while it is unknown. */
+export function formatTourTrip({ driveThere, driveBack }: Pick<HikingRouteResult, 'driveThere' | 'driveBack'>) {
+  if (!driveThere || !driveBack) return null;
+  const [there, back] = [driveThere, driveBack].map(({ durationSeconds, distanceMeters }) =>
+    `${formatTourDuration(durationSeconds)} (${formatTourDistance(distanceMeters)})`);
+  return `Mit dem Auto: Hinfahrt ${there}, Rückfahrt ${back}. Beides kommt zur Wanderzeit dazu.`;
+}
+
 export function validateTimeBudget(minutes: string) {
   const value = Number(minutes);
   return (
@@ -229,8 +237,10 @@ export function suggestionNote(
   const distance = startDistance !== null
     ? `, rund ${Math.round(startDistance / 1000)} km Luftlinie von deinem Start entfernt`
     : '';
+  // With both drives known, `formatTourTrip` already says how long they take.
+  const hasTrip = !!route?.driveThere && !!route.driveBack;
   const farStart = relaxedStart
-    ? `Die Runde startet ${where}${distance}. Die Anfahrt dorthin ist nicht eingeplant. `
+    ? `Die Runde startet ${where}${distance}. ${hasTrip ? '' : 'Die Anfahrt dorthin ist nicht eingeplant. '}`
     : startParkingDistance != null && startParkingDistance >= FAR_START_DISTANCE_METERS
       ? `Der nächste Parkplatz im Harz ist rund ${Math.round(startParkingDistance / 1000)} km Luftlinie von deinem Start entfernt. Die Runden starten an Parkplätzen im Harz. `
       : '';
@@ -262,5 +272,5 @@ export function suggestionNote(
   const limited = searchLimited
     ? 'Die Suche wurde begrenzt. Weitere passende Touren sind möglich. '
     : '';
-  return `${farStart}${fewerStamps}${longerDuration}${longerDistance}${alreadyStamped}${limited}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`;
+  return `${farStart}${fewerStamps}${longerDuration}${longerDistance}${alreadyStamped}${limited}Zeit und Strecke sind Schätzwerte. ${hasTrip ? 'Pausen' : 'Anreise und Pausen'} bitte zusätzlich einplanen.`;
 }

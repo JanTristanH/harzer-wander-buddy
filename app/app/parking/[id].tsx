@@ -20,6 +20,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { useOpenTab } from '@/hooks/use-open-tab';
+import { RouteSourceNote } from '@/components/route-source-note';
 import { SectionCard } from '@/components/section-card';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
@@ -605,6 +606,7 @@ function ParkingDetailContent() {
                   </View>
                 ) : null}
               </CurrentPositionDistanceSection>
+              <RouteSourceNote sources={[routeToCurrentPositionQuery.data, ...detail.nearbyParking, ...detail.nearbyStamps].map((route) => route?.source)} />
             </>
           )}
         </View>

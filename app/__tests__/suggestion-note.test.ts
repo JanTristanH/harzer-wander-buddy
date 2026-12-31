@@ -1,4 +1,4 @@
-import { routeName, suggestionNote } from '@/lib/tour-automation';
+import { formatTourTrip, routeName, suggestionNote } from '@/lib/tour-automation';
 import type { HikingRouteRelaxation } from '@/lib/api';
 
 const relaxation = (overrides: Partial<HikingRouteRelaxation> = {}): HikingRouteRelaxation => ({
@@ -70,6 +70,12 @@ test('a relaxed farther start names the real start spot instead of the Harz note
   expect(note).toContain('Die Runde startet am Parkplatz „Wasserfallparkplatz“, rund 45 km Luftlinie von deinem Start entfernt.');
   expect(note).not.toContain('Der nächste Parkplatz im Harz');
   expect(note).toContain('Die Anfahrt dorthin ist nicht eingeplant.');
+});
+test('the note does not ask to plan a trip that is already shown', () => {
+  const drive = { durationSeconds: 720, distanceMeters: 8400 };
+  const note = suggestionNote({ searchLimited: false, relaxation: relaxation(), results: [route({ driveThere: drive, driveBack: drive })] });
+  expect(note).toBe('Die Runde startet an einem weiter entfernten Parkplatz, rund 45 km Luftlinie von deinem Start entfernt. '
+    + 'Zeit und Strecke sind Schätzwerte. Pausen bitte zusätzlich einplanen.');
 });
 test('the note describes the shown proposal, not the first one', () => {
   const near = route({ id: 'r2', matchingStampCount: 2, duration: 3000 });
@@ -229,4 +235,11 @@ test('proposals start with different words, and each one keeps its own', () => {
   const names = () => Array.from({ length: 5 }, (_, i) => routeName({ ...route(), id: `leg-${i}` }, [parking]));
   expect(new Set(names()).size).toBeGreaterThan(1);
   expect(names()).toEqual(names());
+});
+
+test('the trip by car names both ways and stays away while one is unknown', () => {
+  const driveThere = { durationSeconds: 720, distanceMeters: 8400 };
+  expect(formatTourTrip({ driveThere, driveBack: { durationSeconds: 780, distanceMeters: 9000 } })).toBe(
+    'Mit dem Auto: Hinfahrt 12 Min. (8,4 km), Rückfahrt 13 Min. (9,0 km). Beides kommt zur Wanderzeit dazu.');
+  expect(formatTourTrip({ driveThere })).toBeNull();
 });

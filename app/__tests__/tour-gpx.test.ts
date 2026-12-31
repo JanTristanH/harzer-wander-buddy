@@ -50,3 +50,11 @@ test('includes driving legs and gaps in the connected route without declaring ev
   expect(content).toContain('lat="53" lon="12"');
   expect(() => buildTourGpx('Harz', [leg(1), leg(2, '')], 'connected')).toThrow();
 });
+
+test('names OpenStreetMap only for routes calculated with its data', () => {
+  const osm = leg(2);
+  osm.travelTime!.source = 'osm';
+  expect(buildTourGpx('Harz', [leg(1)]).content).not.toContain('copyright');
+  expect(buildTourGpx('Harz', [leg(1), osm]).content)
+    .toContain('</name><copyright author="OpenStreetMap-Mitwirkende"><license>https://www.openstreetmap.org/copyright</license></copyright>');
+});

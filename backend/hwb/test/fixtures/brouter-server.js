@@ -2,9 +2,13 @@ const { createServer } = require('node:http');
 
 async function fakeBRouter(t, respond) {
   const requests = [];
-  const server = createServer((request, response) => {
-    const url = new URL(request.url, 'http://localhost');
-    requests.push(url);
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    // Like BRouter: only the values are decoded.
+    const params = Object.fromEntries(body.split('&').map(pair => pair.split('=')).map(([name, value]) =>
+      [name, decodeURIComponent(value)]));
+    requests.push({ method: request.method, url: request.url, params });
     respond(requests.length, response);
   });
   await new Promise((resolve, reject) => {

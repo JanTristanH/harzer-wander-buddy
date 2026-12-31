@@ -47,7 +47,7 @@ test('returns a closed directed walk with totals, ordered geometry and route ID'
     path: edges.map((e, order) => ({
       poi: e.toPoi, id: e.ID, name: e.name, toPoiType: e.toPoiType,
       travelMode: e.travelMode, duration: e.durationSeconds, distance: e.distanceMeters,
-      positionString: `geometry:${e.ID}`, order,
+      positionString: `geometry:${e.ID}`, source: null, order,
     })),
   }]);
 });

@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 import { FriendAvatar } from '@/components/friends-list';
+import { RouteSourceNote } from '@/components/route-source-note';
 import { TourCreatorName } from '@/components/tour-creator-name';
 import { PlannerButton, TourRouteMap } from '@/components/tour-planner-ui';
 import { TourSheet } from '@/components/tour-sheet';
@@ -15,6 +16,7 @@ import {
   formatRouteOrder,
   formatTourDistance,
   formatTourDuration,
+  formatTourTrip,
   routeName,
   routeStopAccessibilityLabel,
   routeStopEntries,
@@ -61,6 +63,7 @@ export function TourExperience({
     [stampsOverview],
   );
   const group = (route.groupSize ?? 1) > 1;
+  const trip = formatTourTrip(route);
   const web = Platform.OS === 'web';
 
   return (
@@ -119,6 +122,8 @@ export function TourExperience({
       <Text style={styles.details}>
         {[formatTourElevation(route, ' · '), `${route.stampCount ?? 0} Stempel`].filter(Boolean).join(' · ')}
       </Text>
+      {trip && <Text style={styles.body}>{trip}</Text>}
+      <RouteSourceNote sources={[trip ? 'osm' : undefined, ...route.path.map((entry) => entry.travelTime?.source)]} />
       {description && <Text style={styles.body}>{description}</Text>}
       <Text accessibilityRole="header" style={styles.section}>Stationen</Text>
       {stops.map((entry, position) => {

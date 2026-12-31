@@ -30,6 +30,7 @@ test('local setup normalizes walking times once and preserves incomplete tours a
   await prepareLocalDatabase(source, target);
   const local = new DatabaseSync(target);
   t.after(() => local.close());
+  assert.equal(local.prepare("SELECT source FROM hwb_db_TravelTimes WHERE ID = 'a'").get().source, null);
   const durations = local.prepare('SELECT durationSeconds FROM hwb_db_TravelTimes ORDER BY ID');
   const expected = [5, 75, 163845].map(meters => Math.max(60, Math.round(meters * 0.9))).concat(19);
   assert.deepEqual(durations.all().map(row => row.durationSeconds), expected);
