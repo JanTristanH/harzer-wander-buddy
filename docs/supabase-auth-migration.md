@@ -242,8 +242,8 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
 - [ ] Cloud Run Job/Scheduler/IAM/Alarmierung aus PR 63 wirklich abnehmen; alte
   Auth0-Queue überwachen. Keine echten Nutzer zu Testzwecken löschen.
 - [ ] Vertragskonto Supabase Pte. Ltd./angenommene Version zuordnen;
-  LEGAL_TRANSFER_DETAILS ohne Dummywerte finalisieren. London ist UK, erforderlich
-  sind auch Singapur-/US-Supporttransfers. LEGAL_AUTH_RETENTION für tatsächliche
+  LEGAL_TRANSFER_DETAILS ohne Dummywerte finalisieren. Primärregion ist Frankfurt am
+  Main, erforderlich sind auch Singapur-/US-Supporttransfers. LEGAL_AUTH_RETENTION für tatsächliche
   Auth-Audit-Aufbewahrung; API-/DB-Logs, sichtbare Auth-Logs und persistente
   Auditdaten unterscheiden. Keine Auth0-14-Monatsfrist übernehmen.
 - [ ] `npm run check:legal-release --prefix backend/hwb` mit der Betriebskonfiguration
