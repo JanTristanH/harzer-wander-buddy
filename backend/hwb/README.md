@@ -320,9 +320,9 @@ Ausgabe ersetzt das Backend jede Kette durch eine Direktfahrt vom ersten zum
 letzten Parkplatz, ohne Zwischenparkplätze.
 
 - Die Suche berechnet Direktfahrten nur für ausgewählte Vorschläge, je
-  gerichtetem Parkplatzpaar höchstens einmal, mit höchstens 10 Berechnungen und
+  gerichtetem Parkplatzpaar höchstens einmal, mit höchstens 10 Google-Berechnungen und
   8 Sekunden Gesamtzeit. Nach drei Fehlern startet sie keine weiteren
-  Berechnungen. Google-Aufrufe zählen zum monatlichen Routes-Limit.
+  Berechnungen. Für einen eigenen BRouter begrenzt nur die Zeit die Direktfahrten. Google-Aufrufe zählen zum monatlichen Routes-Limit.
   Gäste planen ohne Fahrten und lösen keine Anfrage aus.
 - Ist für das gerichtete Paar schon eine Direktfahrt gespeichert, wird sie ohne neue
   Anfrage verwendet.
@@ -534,7 +534,8 @@ Die Tourenautomatik rechnet mit `BROUTER_URL` während der Suche nach (`srv/live
 - `driveThere` und `driveBack` nennen die Fahrt vom Start zur Runde und zurück. Sie
   zählen nicht zur Dauer und werden weder gespeichert noch protokolliert.
 
-Grenzen je Suche: 120 Anfragen und 8 Sekunden. Je Instanz stellen alle Suchen zusammen höchstens
+Grenzen je Suche: 120 Anfragen und 8 Sekunden, dazu die Direktfahrten mit eigener Zeit.
+`MAX_REQUESTS_PER_CALL` gilt hier für Nachrechnen, Direktfahrten und Google jeweils einzeln. Je Instanz stellen alle Suchen zusammen höchstens
 8 Anfragen gleichzeitig, und 4 Suchen rechnen nach; weitere suchen mit den gespeicherten
 Wegen. Einzelne Wege (Tour bearbeiten, Weg vom Standort) warten nicht hinter Suchen.
 Für diese Berechnungen fragt CAP nie Google. Fehlt BRouter eine
