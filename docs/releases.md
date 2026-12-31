@@ -143,8 +143,8 @@ Quellen: [EAS Submit für Android](https://docs.expo.dev/submit/android/),
 
 Den Upload übernimmt `eas submit`. Interne Gruppen mit automatischer Verteilung erhalten den Build
 danach von selbst. Die externe Gruppe **„Extern“** (öffentlicher Link) beliefert `eas submit` nicht.
-Das kann der EAS-Workflow `app/.eas/workflows/testflight.yml` übernehmen, sobald die
-[Expo-Verbindungen](#verteilung-an-extern-automatisieren) eingerichtet sind. Externe Tester erhalten
+Das soll der EAS-Workflow `app/.eas/workflows/testflight.yml` über die
+[Expo-Verbindungen](#verteilung-an-extern-automatisieren) übernehmen. Externe Tester erhalten
 den Build erst, wenn Apple ihn in der Beta-Prüfung freigegeben hat; ausführlich geprüft wird meist
 nur der erste Build einer Version. Die Testinformationen (Beschreibung, Kontakt für die Beta-Prüfung)
 müssen in App Store Connect vollständig sein, sonst scheitert die externe Verteilung.
@@ -165,7 +165,7 @@ npx eas-cli@latest submit --platform ios --profile production --id <BUILD-ID> --
 ```
 
 Liegt der Build schon in App Store Connect und fehlt nur bei „Extern“, ihn nicht erneut
-hochladen, sondern dort unter **TestFlight → Extern → Builds** hinzufügen.
+hochladen, sondern dort unter **TestFlight → Extern → Builds** hinzufügen und zur Beta-Prüfung einreichen.
 
 Ist dagegen der Build gescheitert, den Workflow nur für diese Plattform neu starten.
 
@@ -174,14 +174,15 @@ Der App-Store-Connect-API-Schlüssel liegt wie die Signierung bei EAS, die App-I
 
 #### Verteilung an „Extern“ automatisieren
 
-Optional. Ohne diese Einrichtung läuft der Upload trotzdem grün durch und der Lauf warnt, dass
-„Extern“ von Hand zu ergänzen ist. Beide Verbindungen kann nur anlegen, wer Zugang zum Expo-Konto hat:
+Beide Verbindungen sind seit dem 31.12.2026 eingerichtet. Fehlt eine, läuft der Upload trotzdem grün
+durch und der Lauf warnt, dass „Extern“ von Hand zu ergänzen ist. Neu anlegen kann sie nur, wer Zugang
+zum Expo-Konto hat:
 
 1. **App Store Connect:** [expo.dev](https://expo.dev) → Projekt `harzer-wander-buddy-app` →
    **Project settings → General → Connections** → App Store Connect verbinden, einen
    **Team**-API-Schlüssel wählen (persönliche Schlüssel gehen nicht) und die App `6853268255` auswählen.
 2. **GitHub:** im selben Projekt die Seite **GitHub** öffnen, die Expo-GitHub-App für dieses
-   Repository installieren, das Repository verbinden und als **Base directory** `app` eintragen.
+   Repository installieren, das Repository verbinden und als **Base directory** `/app` eintragen.
 3. Prüfen, in `app` nach `npm ci`: `npx eas-cli@latest integrations:asc:status` und
    `npx eas-cli@latest integrations:github:status`.
 
