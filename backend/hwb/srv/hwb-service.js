@@ -1915,6 +1915,8 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
     try {
       // Some parking spots lie at a road that the map data shows as closed (deploy/brouter/README.md).
       const route = await getBRouter() || (!walk && (await getBRouter('use_restricted')
+        // Its failure must not cost the attempt after it.
+        .catch(error => { if (fromPosition) throw error; })
         || (!fromPosition && await getBRouter('use_offroad'))));
       if (route) result = { routes: [route], source: 'osm' };
       else console.info('[brouter] No usable route.');

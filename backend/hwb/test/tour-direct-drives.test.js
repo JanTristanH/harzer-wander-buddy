@@ -123,7 +123,9 @@ test('a chain is delivered as one direct drive that can be saved and drawn', asy
 test('a missed direct drive retries with restricted and then off-road routing and then stays with Google', async t => {
   const detour = [[10.4, 51.8, 500], [10.7, 51.85, 600]];
   const requests = await fakeBRouter(t, (_, response) => {
-    if (!requests.at(-1).params['profile:use_offroad']) response.writeHead(400).end('target island detected for section 0');
+    const { params } = requests.at(-1);
+    if (params['profile:use_restricted'] && detour[0][0] === 10.6) response.writeHead(503).end();
+    else if (!params['profile:use_offroad']) response.writeHead(400).end('target island detected for section 0');
     else sendRoute(response, detour, 4000, 360);
   });
   google.respond = () => ({ routes: [directRoute] });

@@ -511,7 +511,8 @@ Fuß- und Autowege über einen selbst betriebenen BRouter. Für Fußwege nutzt C
 BRouter. Gehzeiten entsprechen bei allen Routen 4 km/h ohne Steigungszuschlag
 (mindestens 60 Sekunden bei positiver Distanz).
 
-Autowege versucht CAP zuerst mit `car-fast`, dann zusätzlich mit
+Autowege versucht CAP zuerst mit `car-fast`, dann mit `profile:use_restricted=1`
+(siehe `deploy/brouter/README.md`) und zwischen Parkplätzen zuletzt mit
 `profile:use_offroad=1`. Ohne passenden Weg, bei Ausfall von BRouter und ohne
 `BROUTER_URL` übernimmt Google die Routenberechnung. Eine Anfrage darf 10 Sekunden
 dauern; nach drei Fehlern fragt CAP im selben Lauf nur noch Google. Für Wege ab dem
