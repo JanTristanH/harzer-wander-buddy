@@ -27,6 +27,7 @@ import {
   type ScrollViewInstance,
   type TextInstance,
 } from 'react-native';
+import { WideFill } from '@/components/wide-fill';
 import { SafeAreaView } from '@/components/safe-area';
 
 import { EmperorProfileExample } from '@/components/emperor-profile-example';
@@ -1013,6 +1014,7 @@ export default function OnboardingScreen() {
             {step === 'welcome' ? <LegalLinks showAccount={false} /> : null}
           </Animated.ScrollView>
           <View style={styles.flowDock}>
+            <WideFill color={colors.fill('#f3efe6')} />
             {planningOffline && !guestPlans && !completionNeedsConnection ? <Text style={styles.footerNote}>{plannerHint}</Text> : null}
             {answersNewsletter ? (
               // Equal on purpose: consent must not be nudged, so neither answer is the green main action.

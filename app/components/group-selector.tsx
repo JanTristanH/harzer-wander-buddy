@@ -27,9 +27,11 @@ import { PROGRESS_UNAVAILABLE } from '@/lib/stamp-progress';
 export type GroupSelectorProps = {
   testID?: string;
   glassBackground?: boolean;
+  /** Matches square-cornered buttons beside it instead of the default pill. */
+  cornerRadius?: number;
 };
 
-export function GroupSelector({ testID = 'group-selector-button', glassBackground = false }: GroupSelectorProps) {
+export function GroupSelector({ testID = 'group-selector-button', glassBackground = false, cornerRadius }: GroupSelectorProps) {
   const glass = useControlGlass();
   const showGlass = glassBackground && glass.enabled;
   const colors = useTheme();
@@ -73,9 +75,9 @@ export function GroupSelector({ testID = 'group-selector-button', glassBackgroun
         accessibilityRole="button"
         accessibilityState={{ expanded: isVisible }}
         onPress={() => { loadBooklets(); setDraftIds([...selectedFriendIds]); setIsVisible(true); }}
-        style={({ pressed }) => [styles.trigger, showGlass && glass.style, showGlass && styles.glassBorder, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.trigger, showGlass && glass.style, showGlass && styles.glassBorder, cornerRadius != null && styles.borderless, cornerRadius != null && { borderRadius: cornerRadius }, pressed && styles.pressed]}
         testID={testID}>
-        {showGlass && glass.background(styles.trigger.borderRadius)}
+        {showGlass && glass.background(cornerRadius ?? styles.trigger.borderRadius)}
         <Feather color={colors.app.primary} name="users" size={16} />
         <Text style={styles.triggerLabel}>Gruppe</Text>
         {selectionCount > 0 ? (
@@ -235,6 +237,8 @@ const useStyles = themedStyles((colors) => ({
     paddingVertical: 7,
   },
   glassBorder: { borderColor: 'transparent' },
+  // Glass fills only the area inside the border, which makes the button look lower.
+  borderless: { borderWidth: 0, paddingHorizontal: 12 },
   triggerLabel: {
     color: colors.app.textSecondary,
     fontFamily: Fonts.sans,

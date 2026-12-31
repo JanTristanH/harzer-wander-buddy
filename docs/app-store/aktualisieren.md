@@ -1,4 +1,4 @@
-# iPhone-Bilder aktualisieren
+# iPhone- und iPad-Bilder aktualisieren
 
 ## Nur Text oder Buddy ändern
 
@@ -12,7 +12,7 @@ python3.12 -m venv /tmp/hwb-listing
 /tmp/hwb-listing/bin/python docs/app-store/render.py
 ```
 
-Der letzte Befehl überschreibt die fünf fertigen Bilder in [de-DE](de-DE/). Die [Originalaufnahmen](ios/) bleiben unverändert. Wer nur das Layout anpasst, kann die folgenden Aufnahmeschritte überspringen.
+Der letzte Befehl überschreibt die fünf fertigen iPhone-Bilder in [de-DE](de-DE/) und die fünf iPad-Bilder in [de-DE/ipad](de-DE/ipad/). Die Originalaufnahmen für [iPhone](ios/) und [iPad](ipad/) bleiben unverändert. Wer nur das Layout anpasst, kann die folgenden Aufnahmeschritte überspringen.
 
 ## Frische Aufnahmen aus dem Simulator
 
