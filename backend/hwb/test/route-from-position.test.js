@@ -117,10 +117,9 @@ test('a BRouter walking route uses its elevations and needs no Google key or bud
   assert.deepEqual(await SELECT.from('hwb.db.GoogleMapsUsage'), usageBefore);
 });
 
-test('a BRouter connection failure falls back to Google routes and elevation', async t => {
+test('a BRouter failure never sends the position to Google', async t => {
   const requests = await fakeBRouter(t, (_, response) => response.destroy());
-  assert.deepEqual(await routeFromPosition(), walkingResult);
+  assert.equal((await routeFromPosition()).isStraightLine, true);
   assert.equal(requests.length, 1);
-  assert.equal(google.routeRequests, 1);
-  assert.equal(google.elevationRequests, 1);
+  assert.equal(google.routeRequests, 0);
 });

@@ -147,6 +147,13 @@ test('a missed direct drive retries with off-road routing and then stays with Go
   assert.equal(drive.source, 'osm');
 });
 
+test('a hanging BRouter leaves time to ask Google', { timeout: 20_000 }, async t => {
+  await fakeBRouter(t, () => {});
+  google.respond = () => ({ routes: [directRoute] });
+  assert.ok((await plan()).some(({ stampCount }) => stampCount === 2));
+  assert.equal(google.requests.length, 1);
+});
+
 test('existing segments stay as they are and a repeated search needs no request', async () => {
   const first = await plan();
   const stored = await segments();

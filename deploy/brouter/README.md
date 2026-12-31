@@ -11,7 +11,7 @@ Ohne `BROUTER_URL` am Backend ist der Dienst nicht in Gebrauch.
 
 ```sh
 docker build -t brouter deploy/brouter
-docker run --rm -p 17777:8080 --memory 512m brouter
+docker run --rm -p 127.0.0.1:17777:8080 --memory 512m brouter
 # Backend: BROUTER_URL=http://localhost:17777
 ```
 
@@ -25,11 +25,11 @@ IMAGE=europe-west1-docker.pkg.dev/PROJEKT/REPOSITORY/brouter:$(date +%Y-%m-%d)
 docker build --platform linux/amd64 -t "$IMAGE" deploy/brouter
 docker push "$IMAGE"
 
-gcloud run deploy brouter --image "$IMAGE" --region europe-west1 \
-  --no-allow-unauthenticated --service-account LEERES_DIENSTKONTO \
+gcloud run deploy brouter --project PROJEKT --image "$IMAGE" --region europe-west1 \
+  --no-allow-unauthenticated --invoker-iam-check --service-account LEERES_DIENSTKONTO \
   --cpu 1 --memory 512Mi --concurrency 8 --min-instances 0 --max-instances 2 \
   --timeout 15 --cpu-boost
-gcloud run services add-iam-policy-binding brouter --region europe-west1 \
+gcloud run services add-iam-policy-binding brouter --project PROJEKT --region europe-west1 \
   --member serviceAccount:DIENSTKONTO_DES_BACKENDS --role roles/run.invoker
 ```
 
@@ -57,7 +57,8 @@ Gespeicherte Wege ändern sich dadurch nicht.
 - Sind alle 16 Threads belegt, bricht BRouter nach 2 Sekunden die älteste Anfrage ab.
   Darum nimmt eine Instanz nur 8 Anfragen gleichzeitig an.
 - Fehler und Abbrüche verhindern keine Tour. Das Backend fragt dann Google, nach drei
-  Fehlern im selben Lauf nur noch Google.
+  Fehlern im selben Lauf nur noch Google. Ausnahme: Wege ab dem Standort eines Nutzers
+  gibt es dann nur als Luftlinie, damit der Standort nicht an Google geht.
 - Im Protokoll steht nur `POST /brouter`, keine Koordinaten.
 
 ## Messwerte

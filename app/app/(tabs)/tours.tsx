@@ -34,6 +34,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Polyline } from 'react-native-svg';
+import { RouteSourceNote } from '@/components/route-source-note';
 import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { getTourCreator, normalizeUserId } from '@/lib/tour-creator';
@@ -846,6 +847,12 @@ export default function ToursTabScreen() {
     </Text>
   ) : null;
 
+  const buddySource = (
+    <View style={styles.cardRow}>
+      <RouteSourceNote sources={(suggestions?.results ?? []).flatMap(({ path }) => path.map((entry) => entry.travelTime?.source))} />
+    </View>
+  );
+
   return (
     <SafeAreaView edges={safeEdges} style={styles.safeArea}>
       <BuddyBackdrop />
@@ -867,7 +874,7 @@ export default function ToursTabScreen() {
                 <TourFilterList
                   key={filter.key}
                   contentInset={headerHeight}
-                  footer={mapAttribution}
+                  footer={filter.key === 'buddy' ? <>{buddySource}{mapAttribution}</> : mapAttribution}
                   items={pageItems[filter.key]}
                   listRef={listRefs[filter.key]}
                   offset={scrollOffsets[filter.key]}

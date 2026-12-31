@@ -9,7 +9,9 @@ function brouterUrl(value = process.env.BROUTER_URL) {
   if (!value?.trim()) return null;
   try {
     const url = new URL(value.trim());
-    if (/^https?:\/\//i.test(value.trim()) && !url.username && !url.password && !url.search && !url.hash) {
+    // The ID token for Cloud Run and the positions must not travel unencrypted.
+    const secure = url.protocol === 'https:' || !url.hostname.endsWith('.run.app');
+    if (secure && /^https?:\/\//i.test(value.trim()) && !url.username && !url.password && !url.search && !url.hash) {
       url.pathname = `${url.pathname.replace(/\/+$/, '')}/brouter`;
       return url;
     }

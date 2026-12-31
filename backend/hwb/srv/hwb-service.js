@@ -1448,7 +1448,7 @@ async function getRouteToStampFromPosition(req) {
     route = await calculateRoute(
       { latitude, longitude },
       { latitude: targetLatitude, longitude: targetLongitude },
-      'walk'
+      'walk', undefined, { privatePosition: true }
     );
   } catch (error) {
     console.error('getRouteToStampFromPosition route calculation failed, using fallback:', error);
@@ -1771,13 +1771,15 @@ function mapPolyLineToPositionString(aCoordinates) {
   return compactPositionString(raw);
 }
 
-async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget(), { timeout = 0 } = {}) {
+async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget(), { timeout = 0, privatePosition = false } = {}) {
   if (!pointA || !pointB) {
     throw new Error("Point A or B is missing");
   }
   if (!consumeRouteBudget(routeBudget)) return null;
 
   const signal = timeout ? AbortSignal.timeout(timeout) : undefined;
+  // Leaves Google the other half when BRouter does not answer.
+  const brouterSignal = timeout ? AbortSignal.timeout(Math.ceil(timeout / 2)) : undefined;
   const mode = travelMode.toLowerCase();
   const walk = mode === 'walk';
   const points = [pointA, pointB].map(({ longitude, latitude }) => [Number(longitude), Number(latitude)]);
@@ -1790,7 +1792,7 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
   }
 
   const getBRouter = async (offroad) => {
-    const route = await fetchBRouterRoute(baseUrl, points, { walk, offroad, signal });
+    const route = await fetchBRouterRoute(baseUrl, points, { walk, offroad, signal: brouterSignal });
     const coordinates = route?.polyline.geoJsonLinestring.coordinates;
     if (!walk && coordinates && ![coordinates[0], coordinates.at(-1)].every(([lon, lat], index) =>
       distanceInMeters(lat, lon, points[index][1], points[index][0]) <= 200)) return null;
@@ -1800,7 +1802,7 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
   let result;
   if (baseUrl && (walk || mode === 'drive')) {
     try {
-      const route = await getBRouter(false) || (!walk && !signal?.aborted && await getBRouter(true));
+      const route = await getBRouter(false) || (!walk && await getBRouter(true));
       if (route) result = { routes: [route], source: 'osm' };
       else console.info('[brouter] No usable route.');
       routeBudget.brouterFailures = 0;
@@ -1812,7 +1814,8 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
     }
   }
 
-  if (!result && !signal?.aborted) {
+  // Whoever runs BRouter keeps the positions of users to themselves, even when it fails.
+  if (!result && !signal?.aborted && !(privatePosition && process.env.BROUTER_URL?.trim())) {
     result = await calculateGoogleRoute(pointA, pointB, travelMode, routeBudget, signal);
   }
 

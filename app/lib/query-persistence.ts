@@ -408,6 +408,8 @@ export const queryPersistOptions = {
   dehydrateOptions: {
     shouldDehydrateQuery: (query: Query) =>
       query.queryKey[0] !== 'pendingNoticeCount'
+      // The key contains the position of the user.
+      && query.queryKey[0] !== 'route-to-stamp-from-position'
       && query.queryKey[0] !== 'admin-notices'
       && query.queryKey[0] !== 'legacy-account-candidate'
       && query.queryKey[0] !== 'legacy-account-dismissed'

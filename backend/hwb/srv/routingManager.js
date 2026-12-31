@@ -176,21 +176,17 @@ async function addPositionStrings(aRoutes) {
     const aTravelTimesWithPositionString = await cds.run(
         SELECT.from('hwb_db_TravelTimes').columns('ID', 'positionString', 'source').where({ ID: { in: uniqueIds } })
     );
-    const sources = new Map(aTravelTimesWithPositionString.map(row => [row.ID ?? row.id, row.source]));
-    const dataMap = aTravelTimesWithPositionString.reduce((map, obj) => {
-        // probably old local db
-        map[obj.ID] = compactPositionString(obj.positionString);
-        // below from production
-        map[obj.id] = compactPositionString(obj.positionstring);
-        return map;
-    }, {});
+    // Local databases answer with ID and positionString, production in lower case.
+    const dataMap = new Map(aTravelTimesWithPositionString.map(row => [row.ID ?? row.id, {
+        positionString: compactPositionString(row.positionString ?? row.positionstring),
+        source: row.source ?? null,
+    }]));
 
     aRoutes.forEach(route => {
         route.id = route.path.reduce((acc, obj) => acc + ";" + obj.id, "").substring(1);
         let itemOrder = 0;
         route.path.forEach(item => {
-            item.positionString = dataMap[item.id];
-            item.source = sources.get(item.id) ?? null;
+            Object.assign(item, dataMap.get(item.id) ?? { source: null });
             item.order = itemOrder;
             itemOrder++;
         });

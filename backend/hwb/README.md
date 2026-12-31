@@ -514,7 +514,9 @@ BRouter. Gehzeiten entsprechen bei allen Routen 4 km/h ohne Steigungszuschlag
 Autowege versucht CAP zuerst mit `car-fast`, dann zusätzlich mit
 `profile:use_offroad=1`. Ohne passenden Weg, bei Ausfall von BRouter und ohne
 `BROUTER_URL` übernimmt Google die Routenberechnung. Eine Anfrage darf 10 Sekunden
-dauern; nach drei Fehlern fragt CAP im selben Lauf nur noch Google.
+dauern; nach drei Fehlern fragt CAP im selben Lauf nur noch Google. Für Wege ab dem
+Standort eines Nutzers fragt CAP mit `BROUTER_URL` nie Google, sondern nennt
+ersatzweise die Luftlinie.
 
 Die Koordinaten stehen im Inhalt einer POST-Anfrage und nicht in der Adresse, damit
 sie nicht in Zugriffsprotokollen landen. BRouter braucht dafür
