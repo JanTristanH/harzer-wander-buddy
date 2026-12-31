@@ -38,7 +38,7 @@ keeps its old schema. Delete it to start again from the updated `db.sqlite` seed
 - run `cds watch` to start the backend
 - the frontend is also served via the cds server
   - Maintained web entry: http://localhost:4004/app/rnweb
-  - The legacy UI5 entry redirects to the RN web login.
+  - Old addresses of the removed UI5 frontend redirect to the RN web start page.
 - The profiles `memory`, `development` and `production` are available and can be selected using the `--profile` flag
   - `development` is selected as default with a persistent database
   - to get dummy data, rename the folder `DoNotDeploy-data` to `data` and run `cds deploy`
@@ -77,7 +77,7 @@ Open the RN web app through CAP:
 - http://localhost:4004/app/rnweb
 
 Supabase Auth configuration, callback allowlists and server secrets are described
-in [the migration runbook](../../docs/supabase-auth-migration.md). The former UI5
+in [the migration runbook](../../docs/supabase-auth-migration.md). The former
 cookie-login entry points redirect to the maintained RN web login.
 
 ## Needed Environment variables
@@ -99,7 +99,7 @@ with the prefix `[configuration]`. Without a valid `SUPABASE_URL` or `SUPABASE_S
 it stops, because no signed-in request could succeed. Other problems only switch off a
 feature, so the server still starts.
 
-You must also provide an API key in `app/frontendhwb/index.html` to load the Google Maps script. For deployment, environment variables may be provided directly to the container.
+For deployment, environment variables may be provided directly to the container.
 
 ## Database
 
@@ -216,7 +216,7 @@ npm run download-csv-exports -- \
 - add elevation to travel times ✔️
 - verify deploy works without deleting prod data ✔️
 - call `addElevationToAllTravelTimes` on live system ✔️
-- /policies/terms-of-service & /policies/privacy-policy => maintain on website ✔️
+- privacy policy & usage notes => maintain in `srv/legal-content.js` only; the website pages /policies/privacy-policy & /policies/terms-of-service forward to /legal/datenschutz & /legal/nutzungshinweise ✔️
 - maintain cookie policy (currently only tecnical cookie, so not needed ✔️)
 - Filtering on Map view -> Goethe weg usw. ❌
 - upgrade developer to production key ❌
@@ -309,7 +309,10 @@ npm run download-csv-exports -- \
 
 ## Tourenautomatik: API-Vertrag
 
-`calculateHikingRoute` liefert `{ results, searchLimited }`. `maxDuration` ist das
+Die App sucht per POST mit den Angaben im Anfrageinhalt: `searchHikingRoutes` (angemeldet)
+und `searchGuestHikingRoutes` (Gäste, Dienst `public`).
+
+Die Suche liefert `{ results, searchLimited }`. `maxDuration` ist das
 Zeitbudget in Sekunden inklusive Rückweg und optionaler Fahrten zwischen
 Parkplätzen; die Anreise zum ersten Parkplatz und Pausen sind nicht enthalten.
 Die Suche darf mehrere gespeicherte Fahrten zwischen Parkplätzen verketten. Vor der

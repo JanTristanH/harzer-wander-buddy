@@ -197,6 +197,7 @@ function skipBearerAuth(req, res, next) {
 
 cds.on("bootstrap", (app) => {
   app.disable("x-powered-by");
+  require("./route-search-log").keepRouteStartsOutOfLogs();
   // Apply before static files, authentication redirects and CAP routes.
   app.use(compression({
     threshold: 256,
@@ -241,8 +242,8 @@ cds.on("bootstrap", (app) => {
   );
 
   app.get(['/login', '/logout', '/callback'], (_req, res) => res.redirect(302, '/app/rnweb/login'));
-  // UI5's cookie/OIDC path is retired. The maintained RN web client uses bearer auth.
-  const requireStaticAuth = (req, res) => res.redirect(302, '/app/rnweb/login');
+  // Bookmarks and installed shortcuts of the removed UI5 frontend.
+  app.use(['/app/frontendhwb', '/frontendhwb'], (_req, res) => res.redirect(302, '/app/rnweb/'));
   const apiAuth = isLocalBasic ? skipBearerAuth : bearerAuth;
   if (isLocalBasic) {
     app.use('/export/csv', require('./basic-auth')(cds.env.requires.auth));
@@ -257,7 +258,6 @@ cds.on("bootstrap", (app) => {
   app.use("/odata/v2/api", mobileCors, apiAuth, apiEtag);
   app.use("/odata/v4/public", mobileCors, publicEtag, odataCompact);
 
-  app.use("/app/frontendhwb", requireStaticAuth, express.static(__dirname + "/../app/frontendhwb"));
   // RN web owns its Supabase flow and calls CAP APIs with bearer tokens.
   app.use(RN_WEB_MOUNT_PATH, routeHtml(RN_WEB_DIST_PATH));
   app.use(RN_WEB_MOUNT_PATH, precompressedStatic(RN_WEB_DIST_PATH));
@@ -284,18 +284,7 @@ cds.on("bootstrap", (app) => {
     res.setHeader("Cache-Control", "no-cache");
     res.sendFile(RN_WEB_INDEX_PATH);
   });
-  app.use("/app/dependencies", requireStaticAuth, express.static(__dirname + "/../app/dependencies"));
   registerCsvExportRoutes(app);
-
-  // rewrite ui5 dist path
-  app.use((req, res, next) => {
-    const pattern = /~\/.*?\/~/g;
-    if (pattern.test(req.url)) {
-      req.url = req.url.replace(pattern, "/");
-      req.url = req.url.replace(pattern, "/");
-    }
-    next();
-  });
 });
 
 // Not on 'connect': the production start connects before this file is loaded.

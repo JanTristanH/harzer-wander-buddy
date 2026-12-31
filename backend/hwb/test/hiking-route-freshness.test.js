@@ -31,9 +31,11 @@ test('successive planning requests see inserted, updated and deleted travel time
   }
 
   async function plan() {
-    const query = "maxDepth=2,maxDuration=1000,maxDistance=2000,minStampCount=1,allowDriveInRoute=false,latitudeStart='51.8',longitudeStart='10.6'";
-    const response = await fetch(`${server.url}/odata/v4/api/calculateHikingRoute(${query})`, {
-      headers: { authorization: `Basic ${Buffer.from('alice:pass').toString('base64')}` },
+    const search = { maxDepth: 2, maxDuration: 1000, maxDistance: 2000, minStampCount: 1, allowDriveInRoute: false, latitudeStart: '51.8', longitudeStart: '10.6' };
+    const response = await fetch(`${server.url}/odata/v4/api/searchHikingRoutes`, {
+      method: 'POST',
+      headers: { authorization: `Basic ${Buffer.from('alice:pass').toString('base64')}`, 'content-type': 'application/json' },
+      body: JSON.stringify(search),
     });
     const body = await response.json();
     assert.equal(response.status, 200, JSON.stringify(body));

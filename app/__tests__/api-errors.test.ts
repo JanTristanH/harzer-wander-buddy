@@ -1,4 +1,4 @@
-import { fetchFriendsOverview, fetchParkingDetail, fetchStampDetail, fetchTourById, searchUsers } from '@/lib/api';
+import { fetchCurrentUserProfile, fetchFriendsOverview, fetchParkingDetail, fetchStampDetail, fetchTourById, searchUsers } from '@/lib/api';
 
 jest.mock('@/lib/auth', () => ({}));
 jest.mock('@/lib/config', () => ({ appConfig: { backendUrl: 'https://example.test' } }));
@@ -62,4 +62,23 @@ test('an older backend without the progress action is still read per user', asyn
   mockBackend({ MyFriends: friends, getUsersProgress: 404,
     Stampboxes: [{ ID: 'stamp', number: '1', totalGroupStampings: 1 }] });
   expect((await fetchFriendsOverview('token', 'me')).friends).toMatchObject([{ id: 'bob', visitedCount: 1 }]);
+});
+
+test('an expired token does not count as an ended session, a rejected valid one does', async () => {
+  const token = (exp: number) => `e30.${btoa(JSON.stringify({ exp }))}.signature`;
+  mockBackend({ Tours: 401 });
+  await expect(fetchTourById(token(1), 'tour')).rejects.toMatchObject({ name: 'ExpiredTokenError' });
+  await expect(fetchTourById(token(Date.now() / 1000 + 60), 'tour')).rejects.toMatchObject({ name: 'UnauthorizedError' });
+});
+
+test('the start gives up on a profile request that never gets an answer', async () => {
+  jest.useFakeTimers();
+  try {
+    global.fetch = jest.fn((_url, init?: RequestInit) => new Promise((_, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new Error('Aborted')));
+    })) as typeof fetch;
+    const result = expect(fetchCurrentUserProfile('token')).rejects.toMatchObject({ name: 'TimeoutError' });
+    await jest.advanceTimersByTimeAsync(15_000);
+    await result;
+  } finally { jest.useRealTimers(); }
 });

@@ -1,4 +1,4 @@
-import { calculateHikingRoute, type HikingRouteParameters } from '@/lib/api';
+import { calculateGuestHikingRoute, calculateHikingRoute, type HikingRouteParameters } from '@/lib/api';
 jest.mock('@/lib/config', () => ({
   appConfig: { backendUrl: 'https://example.test' },
 }));
@@ -16,7 +16,7 @@ const parameters: HikingRouteParameters = {
   ensureResult: true,
 };
 
-test('uses a typed OData function URL and retains ranked geometry and group metrics', async () => {
+test('sends the search in the request body and retains ranked geometry and group metrics', async () => {
   const originalFetch = global.fetch;
   const fetchMock = jest.fn(async () => ({
     ok: true,
@@ -66,13 +66,11 @@ test('uses a typed OData function URL and retains ranked geometry and group metr
   global.fetch = fetchMock as unknown as typeof fetch;
   try {
     const response = await calculateHikingRoute('token', parameters);
-    const [url] = (fetchMock.mock.calls as unknown as [string][])[0];
-    expect(new URL(url).hash).toBe('');
-    expect(decodeURIComponent(new URL(url).pathname)).toContain(
-      "groupFilterStampings='friend''with#space'"
-    );
-    // Booleans travel unquoted, like the CDS parameter expects.
-    expect(decodeURIComponent(new URL(url).pathname)).toContain('ensureResult=true');
+    const [url, init] = (fetchMock.mock.calls as unknown as [string, RequestInit][])[0];
+    expect(url).toBe('https://example.test/odata/v4/api/searchHikingRoutes');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer token', 'Content-Type': 'application/json' });
+    expect(JSON.parse(String(init.body))).toEqual(parameters);
     expect(response.searchLimited).toBe(true);
     expect(response.startParkingDistance).toBe(166521);
     expect(response.relaxation).toEqual({
@@ -120,6 +118,23 @@ test('a response without a relaxation reports none', async () => {
       ensureResult: false,
     });
     expect(response.relaxation).toBeNull();
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('guests send the search in the request body without an account', async () => {
+  const originalFetch = global.fetch;
+  const fetchMock = jest.fn(async () => ({ ok: true, json: async () => ({ results: [], searchLimited: true }) }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const search = { maxDuration: 7200, maxDistance: 20000, minStampCount: 1, latitudeStart: '51.8', longitudeStart: '10.6' };
+  try {
+    expect((await calculateGuestHikingRoute(search)).searchLimited).toBe(true);
+    const [url, init] = (fetchMock.mock.calls as unknown as [string, RequestInit][])[0];
+    expect(url).toBe('https://example.test/odata/v4/public/searchGuestHikingRoutes');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({ Accept: 'application/json', 'Content-Type': 'application/json' });
+    expect(JSON.parse(String(init.body))).toEqual(search);
   } finally {
     global.fetch = originalFetch;
   }

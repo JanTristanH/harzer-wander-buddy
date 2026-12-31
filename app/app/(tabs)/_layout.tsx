@@ -3,7 +3,7 @@ import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 
 import { useHasIosHinge } from '@/hooks/use-duo-tabs';
 import { FloatingBarIcon } from '@/components/floating-bar-icon';

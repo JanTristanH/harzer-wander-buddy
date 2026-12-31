@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import {
   Linking,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,7 +17,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { useOpenTab } from '@/hooks/use-open-tab';
 import { SectionCard } from '@/components/section-card';
@@ -897,6 +898,10 @@ const useStyles = themedStyles((colors) => ({
     borderColor: colors.line('#d7dfd3'),
   },
   bottomActions: {
+    // In line with the cards above on an iPad.
+    width: '100%',
+    maxWidth: Platform.OS === 'ios' ? 680 : undefined,
+    alignSelf: 'center',
     gap: 8,
   },
   secondaryButtonRow: {
