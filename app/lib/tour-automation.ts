@@ -237,8 +237,10 @@ export function suggestionNote(
   const distance = startDistance !== null
     ? `, rund ${Math.round(startDistance / 1000)} km Luftlinie von deinem Start entfernt`
     : '';
+  // With both drives known, `formatTourTrip` already says how long they take.
+  const hasTrip = !!route?.driveThere && !!route.driveBack;
   const farStart = relaxedStart
-    ? `Die Runde startet ${where}${distance}. Die Anfahrt dorthin ist nicht eingeplant. `
+    ? `Die Runde startet ${where}${distance}. ${hasTrip ? '' : 'Die Anfahrt dorthin ist nicht eingeplant. '}`
     : startParkingDistance != null && startParkingDistance >= FAR_START_DISTANCE_METERS
       ? `Der nächste Parkplatz im Harz ist rund ${Math.round(startParkingDistance / 1000)} km Luftlinie von deinem Start entfernt. Die Runden starten an Parkplätzen im Harz. `
       : '';
@@ -270,5 +272,5 @@ export function suggestionNote(
   const limited = searchLimited
     ? 'Die Suche wurde begrenzt. Weitere passende Touren sind möglich. '
     : '';
-  return `${farStart}${fewerStamps}${longerDuration}${longerDistance}${alreadyStamped}${limited}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`;
+  return `${farStart}${fewerStamps}${longerDuration}${longerDistance}${alreadyStamped}${limited}Zeit und Strecke sind Schätzwerte. ${hasTrip ? 'Pausen' : 'Anreise und Pausen'} bitte zusätzlich einplanen.`;
 }

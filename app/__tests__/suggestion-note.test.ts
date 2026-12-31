@@ -71,6 +71,12 @@ test('a relaxed farther start names the real start spot instead of the Harz note
   expect(note).not.toContain('Der nächste Parkplatz im Harz');
   expect(note).toContain('Die Anfahrt dorthin ist nicht eingeplant.');
 });
+test('the note does not ask to plan a trip that is already shown', () => {
+  const drive = { durationSeconds: 720, distanceMeters: 8400 };
+  const note = suggestionNote({ searchLimited: false, relaxation: relaxation(), results: [route({ driveThere: drive, driveBack: drive })] });
+  expect(note).toBe('Die Runde startet an einem weiter entfernten Parkplatz, rund 45 km Luftlinie von deinem Start entfernt. '
+    + 'Zeit und Strecke sind Schätzwerte. Pausen bitte zusätzlich einplanen.');
+});
 test('the note describes the shown proposal, not the first one', () => {
   const near = route({ id: 'r2', matchingStampCount: 2, duration: 3000 });
   near.path = near.path.map((step) => ({ ...step, travelTime: { ...step.travelTime, fromPoi: 'spot-near' } }));
