@@ -17,11 +17,30 @@ const fetchWithRefreshLimit: typeof fetch = (input, init) => {
   return fetch(input, { ...init, signal: controller.signal });
 };
 
+// The SDK discards the verifier after every attempt. A link with a foreign code would then break a
+// sign-in that is still open in the browser, so the verifier stays until its own code arrives.
+const verifierKey = `${supabaseStorageKey}-code-verifier`;
+let exchanges = 0;
+const storage: typeof authStorage = {
+  ...authStorage,
+  removeItem: async key => { if (!exchanges || key !== verifierKey) await authStorage.removeItem(key); },
+};
+
+export async function exchangeAuthCode(code: string) {
+  exchanges += 1;
+  try {
+    const verifier = await authStorage.getItem(verifierKey);
+    const result = await getSupabase().auth.exchangeCodeForSession(code);
+    if (!result.error && await authStorage.getItem(verifierKey) === verifier) await authStorage.removeItem(verifierKey);
+    return result;
+  } finally { exchanges -= 1; }
+}
+
 let client: ReturnType<typeof createClient> | undefined;
 export function getSupabase() {
   return client ??= createClient(appConfig.supabaseUrl, appConfig.supabasePublishableKey, {
     global: { fetch: fetchWithRefreshLimit },
-    auth: { storageKey: supabaseStorageKey, storage: authStorage, flowType: 'pkce', persistSession: true, autoRefreshToken: true,
+    auth: { storageKey: supabaseStorageKey, storage, flowType: 'pkce', persistSession: true, autoRefreshToken: true,
       detectSessionInUrl: false, ...(Platform.OS !== 'web' ? { lock: processLock } : {}) },
   });
 }

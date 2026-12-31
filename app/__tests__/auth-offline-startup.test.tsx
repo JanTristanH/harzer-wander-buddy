@@ -42,21 +42,21 @@ jest.mock('expo-crypto', () => ({
 }));
 const mockSignOut = jest.fn(async () => ({ error: null }));
 const mockRefreshStart = jest.fn(), mockRefreshStop = jest.fn();
-jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: jest.fn() }));
+const mockBrowser = jest.fn();
+jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: jest.fn(), openAuthSessionAsync: (...args: unknown[]) => mockBrowser(...args) }));
 jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'harzerwanderbuddyapp://auth/callback' }));
 jest.mock('expo-linking', () => ({ addEventListener: (_event: string, listener: typeof mockLinkListener) => { mockLinkListener = listener; return { remove: jest.fn() }; }, getInitialURL: async () => null }));
-jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: ['google', 'apple'] }, getMissingConfig: () => [] }));
+jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', backendUrl: 'https://app.harzer-wander-buddy.de', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: ['google', 'apple'] }, getMissingConfig: () => [] }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOffline: mockOffline }) }));
 jest.mock('@/lib/auth-storage', () => ({ clearLegacyAuthStorage: async () => {}, authStorage: {
   getItem: async (k: string) => mockStorage.get(k) ?? null,
   setItem: async (k: string, v: string) => { mockStorage.set(k, v); },
   removeItem: async (k: string) => { mockStorage.delete(k); },
 } }));
-jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: 'session-key', getSupabase: () => ({ auth: {
+jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: 'session-key', exchangeAuthCode: (code: string) => mockExchange(code), getSupabase: () => ({ auth: {
   getSession: mockGetSession,
   onAuthStateChange: (listener: typeof mockAuthListener) => { mockAuthListener = listener; return { data: { subscription: { unsubscribe: jest.fn() } } }; },
   startAutoRefresh: mockRefreshStart, stopAutoRefresh: mockRefreshStop, signOut: mockSignOut,
-  exchangeCodeForSession: mockExchange,
   signInWithIdToken: mockIdToken,
   signInWithOAuth: mockOAuth,
   updateUser: mockUpdateUser,
@@ -70,6 +70,7 @@ jest.mock('@/lib/offline-owner-migration', () => {
   return { ...actual, migrateOfflineQueues: jest.fn(actual.migrateOfflineQueues) };
 });
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
+const webReturn = 'https://app.harzer-wander-buddy.de/auth/callback';
 const session = (id: string, expired = false) => ({ user: { id }, access_token: id, refresh_token: 'test-only', expires_at: expired ? 1 : Date.now() / 1000 + 300, expires_in: 300 });
 const profileKey = (id: string) => `hwb-supabase-profile-https---test.supabase.co-${id}`;
 function wrapper({ children }: React.PropsWithChildren) { return <AuthProvider>{children}</AuthProvider>; }
@@ -245,11 +246,36 @@ describe.each(['android', 'ios'])('%s Google login', platform => {
   });
 
   it('keeps browser OAuth available without a usable credential provider', async () => {
+    const version = platform === 'ios' ? jest.spyOn(Platform, 'Version', 'get').mockReturnValue('18.0') : null;
     mockGoogle.mockRejectedValueOnce(new Error('No credential provider'));
-    await login();
-    expect(mockOAuth).toHaveBeenCalledWith({
-      provider: 'google', options: { redirectTo: 'harzerwanderbuddyapp://auth/callback', skipBrowserRedirect: true },
-    });
+    mockOAuth.mockResolvedValue({ data: { url: 'https://test.supabase.co/authorize' }, error: null });
+    mockBrowser.mockResolvedValueOnce({ type: 'success', url: `${webReturn}?code=valid` });
+    mockExchange.mockResolvedValueOnce({ data: { session: session('alice') }, error: null });
+    try {
+      const result = await login();
+      expect(mockOAuth).toHaveBeenCalledWith({
+        provider: 'google', options: { redirectTo: webReturn, skipBrowserRedirect: true },
+      });
+      expect(mockBrowser).toHaveBeenCalledWith('https://test.supabase.co/authorize', webReturn, { preferUniversalLinks: true });
+      expect(mockExchange).toHaveBeenCalledWith('valid');
+      await waitFor(() => expect(result.current.currentUserProfile?.id).toBe('internal-alice'));
+    } finally { version?.mockRestore(); }
+  });
+
+  if (platform === 'ios') it.each([
+    ['repeats the sign-in with the own scheme while iOS has not confirmed the domain', 'Application is not associated with domain app.harzer-wander-buddy.de.', [webReturn, 'harzerwanderbuddyapp://auth/callback']],
+    ['does not open the browser again after closing it', 'WebAuthenticationSession error 1.', [webReturn]],
+  ])('%s', async (_name, error, redirects) => {
+    const version = jest.spyOn(Platform, 'Version', 'get').mockReturnValue('18.0');
+    mockGoogle.mockRejectedValueOnce(new Error('No credential provider'));
+    mockOAuth.mockResolvedValue({ data: { url: 'https://test.supabase.co/authorize' }, error: null });
+    mockBrowser.mockResolvedValueOnce({ type: 'cancel', error }).mockResolvedValueOnce({ type: 'cancel' });
+    try {
+      const result = await login();
+      expect(mockBrowser.mock.calls.map(([, redirect]) => redirect)).toEqual(redirects);
+      expect(mockOAuth.mock.calls.map(([{ options }]) => options.redirectTo)).toEqual(redirects);
+      expect(result.current.authError).toBeNull();
+    } finally { version.mockRestore(); }
   });
 
   it('reports a rejected ID token without retrying in the browser', async () => {
@@ -276,6 +302,18 @@ it('only exchanges exact native callbacks, deduplicates codes and surfaces expir
   mockExchange.mockResolvedValueOnce({ data: { session: null }, error: { message: 'expired' } });
   await act(async () => { mockLinkListener({ url: 'harzerwanderbuddyapp://auth/callback?code=expired' }); });
   await waitFor(() => expect(hook.result.current.authError).toContain('abgelaufen'));
+});
+
+it('finishes the sign-in with the web address after a foreign link', async () => {
+  const hook = await renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  mockExchange.mockResolvedValueOnce({ data: { session: null }, error: { message: 'invalid' } });
+  await act(async () => { mockLinkListener({ url: 'harzerwanderbuddyapp://auth/callback?code=foreign' }); });
+  await waitFor(() => expect(hook.result.current.authError).toContain('abgelaufen'));
+  mockExchange.mockResolvedValueOnce({ data: { session: session('alice') }, error: null });
+  await act(async () => { mockLinkListener({ url: `${webReturn}?code=valid` }); });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  expect(hook.result.current.authError).toBeNull();
 });
 
 it('never hands an outbox a different SDK user token during account transition', async () => {
