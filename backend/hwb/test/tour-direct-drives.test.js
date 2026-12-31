@@ -122,8 +122,8 @@ test('a chain is delivered as one direct drive that can be saved and drawn', asy
 
 test('a missed direct drive retries with off-road routing and then stays with Google', async t => {
   const detour = [[10.4, 51.8, 500], [10.7, 51.85, 600]];
-  const requests = await fakeBRouter(t, (attempt, response) => {
-    if (attempt === 1) response.writeHead(400).end('target island detected for section 0');
+  const requests = await fakeBRouter(t, (_, response) => {
+    if (!requests.at(-1).params['profile:use_offroad']) response.writeHead(400).end('target island detected for section 0');
     else sendRoute(response, detour, 4000, 360);
   });
   google.respond = () => ({ routes: [directRoute] });
@@ -131,10 +131,10 @@ test('a missed direct drive retries with off-road routing and then stays with Go
     .path.find(({ travelTime }) => travelTime.travelMode === 'drive').travelTime;
 
   let drive = await driveOf();
-  assert.deepEqual(requests.map(({ params }) => [params.profile, params['profile:use_offroad'], params.lonlats]), [
-    ['car-fast', undefined, '10.6,51.8|10.7,51.85'],
-    ['car-fast', '1', '10.6,51.8|10.7,51.85'],
-  ]);
+  // The search also asks for the drive from the start, which is at the same place.
+  const attempts = requests.filter(({ params }) => params.lonlats === '10.6,51.8|10.7,51.85')
+    .map(({ params }) => [params.profile, params['profile:use_offroad']].join(' '));
+  assert.deepEqual([...new Set(attempts)].sort(), ['car-fast ', 'car-fast 1']);
   assert.equal(google.requests.length, 1);
   assert.equal(Number(drive.durationSeconds), 420);
   assert.equal(drive.source, null);
@@ -152,6 +152,86 @@ test('a hanging BRouter leaves time to ask Google', { timeout: 20_000 }, async t
   google.respond = () => ({ routes: [directRoute] });
   assert.ok((await plan()).some(({ stampCount }) => stampCount === 2));
   assert.equal(google.requests.length, 1);
+});
+
+test('the drives from the start and back are part of the answer only', async t => {
+  assert.ok((await plan({ latitudeStart: '51.79' })).every(({ driveThere, driveBack }) => !driveThere && !driveBack));
+  assert.equal(google.requests.length, 1);
+  google.requests = [];
+  const requests = await fakeBRouter(t, (_, response) => {
+    const { lonlats, profile } = requests.at(-1).params;
+    if (profile !== 'car-fast' || !lonlats.includes('10.6,51.79')) response.writeHead(400).end('no track found at pass=0');
+    else sendRoute(response, lonlats.split('|').map(point => [...point.split(',').map(Number), 500]), 1500, slow && lonlats.endsWith(slow) ? 900 : 240);
+  });
+  let slow;
+  const [round] = await plan({ latitudeStart: '51.79', allowDriveInRoute: false });
+  assert.deepEqual([round.driveThere, round.driveBack], Array(2).fill({ durationSeconds: 240, distanceMeters: 1500 }));
+  // Another order of the parking spots: the search without it needs the drive p > r as well.
+  slow = '10.6,51.8';
+  await DELETE.from('hwb.db.TravelTimes').where({ ID: { 'not in': seeded.map((row) => row.ID) } });
+  assert.ok((await plan({ latitudeStart: '51.79', minStampCount: 2 })).length);
+  assert.ok(requests.some(({ params }) => params.lonlats === '10.6,51.8|10.7,51.85'));
+  assert.equal(google.requests.length, 1);
+  assert.ok((await segments()).every(({ source }) => source !== 'osm'));
+});
+
+test('a stored walk without a duration does not stop the search with BRouter', async t => {
+  await fakeBRouter(t, (_, response) => response.writeHead(400).end('no track found at pass=0'));
+  await INSERT.into('hwb.db.TravelTimes').entries({ ...seeded[0], ID: uuid(30), fromPoi: a, toPoi: c, travelMode: 'walk', durationSeconds: 0 });
+  await UPDATE('hwb.db.Stampboxes').set({ latitude: '51.81', longitude: '10.61' }).where({ ID: a });
+  await UPDATE('hwb.db.Stampboxes').set({ latitude: '51.84', longitude: '10.69' }).where({ ID: c });
+  t.after(() => UPDATE('hwb.db.Stampboxes').set({ latitude: null, longitude: null }).where({ ID: { in: [a, c] } }));
+  assert.ok((await plan()).length);
+});
+
+test('without an answer from BRouter the search finds and asks the same as before', async t => {
+  const outcome = async (duration) => {
+    google.requests = [];
+    google.respond = () => ({ routes: [{ ...directRoute, duration }] });
+    await DELETE.from('hwb.db.TravelTimes').where({ ID: { 'not in': seeded.map((row) => row.ID) } });
+    const results = await plan({ maxDuration: 2900 });
+    return [results.map(({ path }) => path.map(({ travelTime }) => travelTime)), google.requests.map(({ body }) => [body.origin, body.destination])];
+  };
+  // The second drive is too long, so its round is dropped.
+  for (const duration of ['420s', '1400s']) {
+    delete process.env.BROUTER_URL;
+    const before = await outcome(duration);
+    assert.equal(before[1].length, 1);
+    await t.test(duration, async inner => {
+      await fakeBRouter(inner, (_, response) => response.writeHead(400).end('no track found at pass=0'));
+      assert.deepEqual(await outcome(duration), before);
+    });
+  }
+});
+
+test('a drive that only a round with new walks needs is not asked from Google', async t => {
+  const requests = await fakeBRouter(t, (_, response) => response.writeHead(400).end('no track found at pass=0'));
+  const search = () => plan({ maxDuration: 2700, minStampCount: 2 });
+  assert.equal((await search()).length, 0);
+  const drive = ({ params }) => params.lonlats === '10.6,51.8|10.7,51.85' && params['profile:use_offroad'];
+  assert.ok(!requests.some(drive));
+  // As if an earlier search had stored them.
+  await INSERT.into('hwb.db.TravelTimes').entries([12, 13].map((n, i) => ({
+    ...seeded.find(({ ID }) => ID === uuid(n)), ID: uuid(21 + i), durationSeconds: 360, distanceMeters: 400, source: 'osm' })));
+  assert.equal((await search()).length, 0);
+  assert.ok(requests.some(drive));
+  assert.equal(google.requests.length, 0);
+});
+
+test('a slower but shorter walk is found and stays in the saved tour', async () => {
+  const shorter = { ...seeded.find(({ ID }) => ID === uuid(14)), ID: uuid(20), durationSeconds: 330, distanceMeters: 400 };
+  await INSERT.into('hwb.db.TravelTimes').entries(shorter);
+  const [route] = await plan({ maxDistance: 1150, allowDriveInRoute: false });
+  const ids = [20, 15].map(uuid).join(';');
+  assert.equal(route.idListTravelTimes, ids);
+  const response = await fetch(`${server.url}/odata/v4/api/Tours`, {
+    method: 'POST', headers, body: JSON.stringify({ name: 'Kurz', idListTravelTimes: ids }),
+  });
+  const { ID } = await response.json();
+  const edit = await fetch(`${server.url}/odata/v4/api/updateTourByPOIList`, {
+    method: 'POST', headers, body: JSON.stringify({ TourID: ID, POIList: [p, a, p].join(';') }),
+  });
+  assert.equal((await edit.json()).idListTravelTimes, ids);
 });
 
 test('existing segments stay as they are and a repeated search needs no request', async () => {

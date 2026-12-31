@@ -664,7 +664,12 @@ export type TourUpdateResponse = {
   path: TourPathEntry[];
 };
 
+export type HikingRouteDrive = { durationSeconds: number; distanceMeters: number };
+
 export type HikingRouteResult = TourDetailResponse & {
+  /** Drives from the start to the round and back, which its duration leaves out. */
+  driveThere?: HikingRouteDrive;
+  driveBack?: HikingRouteDrive;
   /** Title chosen before sign-in, independent of the new account’s POI cache. */
   suggestedName?: string;
   previewSvg?: string;
@@ -2829,6 +2834,13 @@ function normalizeHikingRouteRelaxation(rawValue: unknown): HikingRouteRelaxatio
   };
 }
 
+function normalizeHikingRouteDrive(rawValue: unknown): HikingRouteDrive | undefined {
+  const value = (rawValue && typeof rawValue === 'object' ? rawValue : {}) as Record<string, unknown>;
+  const durationSeconds = toRoundedNumberOrNull(value.durationSeconds);
+  const distanceMeters = toRoundedNumberOrNull(value.distanceMeters);
+  return durationSeconds === null || distanceMeters === null ? undefined : { durationSeconds, distanceMeters };
+}
+
 function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
   const value = (rawValue && typeof rawValue === 'object' ? rawValue : {}) as Record<string, unknown>;
   const rawResults = Array.isArray(value.results) ? value.results : [];
@@ -2845,6 +2857,8 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
         idListTravelTimes: safeTrim(result.idListTravelTimes) || safeTrim(result.id),
         matchingStampCount: toRoundedNumberOrNull(result.matchingStampCount) ?? 0,
         ...normalizeTourElevation(result, detail.path),
+        driveThere: normalizeHikingRouteDrive(result.driveThere),
+        driveBack: normalizeHikingRouteDrive(result.driveBack),
       } satisfies HikingRouteResult;
     }).filter((result) => Boolean(result.id && result.path.length)),
   } satisfies HikingRouteCalculationResponse;

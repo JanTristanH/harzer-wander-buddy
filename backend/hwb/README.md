@@ -320,9 +320,9 @@ Ausgabe ersetzt das Backend jede Kette durch eine Direktfahrt vom ersten zum
 letzten Parkplatz, ohne Zwischenparkplätze.
 
 - Die Suche berechnet Direktfahrten nur für ausgewählte Vorschläge, je
-  gerichtetem Parkplatzpaar höchstens einmal, mit höchstens 10 Berechnungen und
+  gerichtetem Parkplatzpaar höchstens einmal, mit höchstens 10 Google-Berechnungen und
   8 Sekunden Gesamtzeit. Nach drei Fehlern startet sie keine weiteren
-  Berechnungen. Google-Aufrufe zählen zum monatlichen Routes-Limit.
+  Berechnungen. Für einen eigenen BRouter begrenzt nur die Zeit die Direktfahrten. Google-Aufrufe zählen zum monatlichen Routes-Limit.
   Gäste planen ohne Fahrten und lösen keine Anfrage aus.
 - Ist für das gerichtete Paar schon eine Direktfahrt gespeichert, wird sie ohne neue
   Anfrage verwendet.
@@ -522,6 +522,25 @@ Die Koordinaten stehen im Inhalt einer POST-Anfrage und nicht in der Adresse, da
 sie nicht in Zugriffsprotokollen landen. BRouter braucht dafür
 `-DusePOSTRequests=true`. Liegt der Dienst auf Cloud Run (`*.run.app`), schickt CAP
 das ID-Token seines Dienstkontos mit.
+
+Die Tourenautomatik rechnet mit `BROUTER_URL` während der Suche nach (`srv/live-ways.js`):
+
+- Die zehn nächsten Parkplätze sortiert sie nach echter Fahrzeit statt Luftlinie.
+- Gespeicherte Fußwege mit mehr als dem 1,5-Fachen der Luftlinie berechnet sie neu,
+  wenn eine gute Runde davon profitieren könnte. Kürzere Wege kommen als neue Zeile dazu,
+  bestehende Touren behalten ihre.
+- Läuft eine Runde länger auf demselben Weg zurück, sucht sie einen anderen, höchstens
+  8 % längeren.
+- `driveThere` und `driveBack` nennen die Fahrt vom Start zur Runde und zurück. Sie
+  zählen nicht zur Dauer und werden weder gespeichert noch protokolliert.
+
+Grenzen je Suche: 120 Anfragen und 8 Sekunden, dazu die Direktfahrten mit eigener Zeit.
+`MAX_REQUESTS_PER_CALL` gilt hier für Nachrechnen, Direktfahrten und Google jeweils einzeln. Je Instanz stellen alle Suchen zusammen höchstens
+8 Anfragen gleichzeitig, und 4 Suchen rechnen nach; weitere suchen mit den gespeicherten
+Wegen. Einzelne Wege (Tour bearbeiten, Weg vom Standort) warten nicht hinter Suchen.
+Für diese Berechnungen fragt CAP nie Google. Fehlt BRouter eine
+direkte Fahrt zwischen zwei Parkplätzen, läuft einmal die Suche ohne nachgerechnete Wege.
+Nur sie darf Google fragen, damit nicht mehr Anfragen entstehen als ohne BRouter.
 
 BRouter nur privat betreiben, da die Anfragen Standorte enthalten. Image, Größe,
 Zugriffsschutz und Kartenaktualisierung: [deploy/brouter](../../deploy/brouter/README.md).

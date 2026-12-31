@@ -83,7 +83,16 @@ service api @(requires: 'authenticated-user') {
         rank       : Integer;
     };
 
+    type HikingRouteDrive {
+        durationSeconds     : Integer64;
+        distanceMeters      : Integer64;
+    };
+
     type HikingRouteResult {
+        // The drives from the start to the round and back, which its duration leaves out.
+        // Missing when they are unknown.
+        driveThere          : HikingRouteDrive;
+        driveBack           : HikingRouteDrive;
         previewSvg          : LargeString;
         stampCount          : Integer;
         matchingStampCount  : Integer;
