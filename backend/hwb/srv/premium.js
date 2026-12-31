@@ -2,6 +2,7 @@
 // everything: without it there is no monthly limit, and every start gets the drive there and back.
 const cds = require('@sap/cds');
 const { createHash } = require('node:crypto');
+const { runTask } = require('./background-tasks');
 
 const FREE_SEARCHES = 5;
 const PASS_DURATION_MS = 14 * 24 * 60 * 60 * 1000;
@@ -12,7 +13,6 @@ const ACCESS = 'hwb.db.PremiumAccess';
 // entitlement of a consumable forever, so its end is calculated here from the purchase.
 const ANNUAL = 'premium';
 const PASS = 'vacation_pass';
-const FOREVER = '9999-12-31T00:00:00.000Z';
 
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' });
 const monthOf = date => calendar.format(date);
@@ -44,7 +44,7 @@ async function fetchItems(customer, resource) {
     headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   // Nobody becomes a customer before opening the offers.
-  if (response.status === 404) return [];
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const { items } = await response.json();
   if (!Array.isArray(items)) throw new Error('unexpected answer');
@@ -56,7 +56,8 @@ const grants = (item, lookupKey) => item.entitlements?.items?.some(({ lookup_key
 /** What the subscriptions and purchases of a customer are worth now, or null. */
 function findAccess(subscriptions, purchases, now = Date.now()) {
   const annual = subscriptions.filter(item => item.gives_access === true && grants(item, ANNUAL))
-    .map(item => item.ends_at ?? item.current_period_ends_at ?? Date.parse(FOREVER));
+    // Without an end it counts now, but not while RevenueCat is down.
+    .map(item => item.ends_at ?? item.current_period_ends_at ?? now);
   if (annual.length) return { kind: 'annual', validUntil: new Date(Math.max(...annual)).toISOString() };
   // Restoring or reading again never moves the purchase date.
   const ends = purchases
@@ -67,30 +68,46 @@ function findAccess(subscriptions, purchases, now = Date.now()) {
 }
 
 /**
- * The access of the account. When RevenueCat does not answer, the last confirmed one counts until
- * its own end. An account without one stays free and is marked as `unconfirmed`.
+ * The access of the account. What RevenueCat does not answer is taken from the last confirmed
+ * access, until its own end. An account without any stays free and is marked as `unconfirmed`.
  */
 async function loadAccess(req) {
   const customer = customerOf(req.user);
   if (!customer || !revenueCat()) return { access: null };
+  const known = await cds.ql.SELECT.one.from(ACCESS).where({ createdBy: req.user.id });
+  const failed = [];
+  const [subscriptions, purchases] = await Promise.all([['annual', 'subscriptions'], ['pass', 'purchases']]
+    .map(async ([kind, resource]) => {
+      try {
+        const items = await fetchItems(customer, resource);
+        // A confirmed customer does not vanish; this is more likely a wrong project ID.
+        if (!items && known) throw new Error('HTTP 404');
+        return items ?? [];
+      } catch (error) {
+        // Never log the customer.
+        console.error(`[premium] No ${resource} from RevenueCat:`, error.name === 'TimeoutError' ? 'timeout' : error.message);
+        failed.push(kind);
+        return [];
+      }
+    }));
+  if (failed.includes(known?.kind) && Date.parse(known.validUntil) > Date.now()) return { access: known };
+  const access = findAccess(subscriptions, purchases);
+  const outdated = access ? known?.kind !== access.kind || Date.parse(known.validUntil) !== Date.parse(access.validUntil)
+    : known && !failed.includes(known.kind);
+  // Afterwards, because a rejected search takes back everything it has written.
+  if (outdated) req.on('done', () => runTask('premium-access', () => storeAccess(req.user, access)));
+  return { access, unconfirmed: !access && failed.length > 0 };
+}
+
+async function storeAccess(user, access) {
   const { SELECT, UPSERT, DELETE } = cds.ql;
-  const createdBy = req.user.id;
-  const known = await SELECT.one.from(ACCESS).where({ createdBy });
-  let access;
-  try {
-    access = findAccess(...await Promise.all(['subscriptions', 'purchases'].map(resource => fetchItems(customer, resource))));
-  } catch (error) {
-    // Never log the customer.
-    console.error('[premium] RevenueCat could not be asked:', error.name === 'TimeoutError' ? 'timeout' : error.message);
-    return known && Date.parse(known.validUntil) > Date.now() ? { access: known } : { access: null, unconfirmed: true };
-  }
-  if (!access) {
-    if (known) await DELETE.from(ACCESS).where({ createdBy });
-  } else if (known?.kind !== access.kind || Date.parse(known.validUntil) !== Date.parse(access.validUntil)) {
-    // Written only when it changes, so that parallel searches of an account do not wait for each other.
-    await UPSERT.into(ACCESS).entries({ createdBy, ...access });
-  }
-  return { access };
+  await cds.tx(async tx => {
+    // The account may have been deleted or taken over by now, see account-privacy.js.
+    const account = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID').where({ ID: user.id }).forUpdate());
+    if (!account || await require('./legacy-account-link').isRetiredIdentity(tx, user)) return;
+    await tx.run(access ? UPSERT.into(ACCESS).entries({ createdBy: user.id, kind: access.kind, validUntil: access.validUntil })
+      : DELETE.from(ACCESS).where({ createdBy: user.id }));
+  });
 }
 
 const usageKey = req => ({ createdBy: req.user.id, month: monthOf(req.timestamp ?? new Date()) });

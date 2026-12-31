@@ -88,7 +88,7 @@ async function mergeFriendships(tx, to) {
 }
 
 async function mergeAccountData(tx, from, to) {
-  const { SELECT, UPDATE, DELETE, INSERT } = cds.ql;
+  const { SELECT, UPDATE, DELETE, INSERT, UPSERT } = cds.ql;
   await require('./stamp-booklets').mergeBooklets(tx, from, to);
   for (const name of ['Stampings', 'StampBooklets', 'RouteCalculationRequest']) {
     await tx.run(UPDATE(`hwb.db.${name}`).set({ createdBy: to }).where({ createdBy: from }));
@@ -131,6 +131,16 @@ async function mergeAccountData(tx, from, to) {
         .or({ fromUser_ID: block.toUser, toUser_ID: block.fromUser }));
     }
   }
+
+  // The searches of both profiles count. Premium belongs to the login, not to the old profile.
+  const [kept, used] = await Promise.all([to, from].map(createdBy => tx.run(SELECT.from('hwb.db.TourAutomationUsage').where({ createdBy }))));
+  for (const { month, used: count } of used) {
+    const total = count + (kept.find(row => row.month === month)?.used ?? 0);
+    await tx.run(UPSERT.into('hwb.db.TourAutomationUsage').entries({ createdBy: to, month, used: total }));
+  }
+  await tx.run(DELETE.from('hwb.db.TourAutomationUsage').where({ createdBy: from }));
+  await tx.run(DELETE.from('hwb.db.PremiumAccess').where({ createdBy: to }));
+  await tx.run(UPDATE('hwb.db.PremiumAccess').set({ createdBy: to }).where({ createdBy: from }));
 
   await tx.run(UPDATE('hwb.db.NewsletterConsents').set({ userId: to }).where({ userId: from }));
 

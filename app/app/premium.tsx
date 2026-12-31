@@ -31,15 +31,16 @@ export default function PremiumScreen() {
   const router = useRouter();
   const { isAuthenticated, isOffline } = useAuth();
   const { sub: userId } = useIdTokenClaims<{ sub?: string }>() ?? {};
-  const { data: status, isError, isFetching, refetch } = usePremiumStatus();
+  const { data: status, isError, isFetchedAfterMount, isFetching, refetch } = usePremiumStatus();
   const [chosen, setChosen] = useState<PremiumPlan>('annual');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  // Bought in the store, but the server does not know it yet.
+  // Bought in the store or waiting for its payment, but the server does not know it yet.
   const [bought, setBought] = useState(false);
   const active = !!status?.premium;
-  // Never offer something to an account that may have paid already.
-  const forSale = !!status?.enabled && !active && !status.unconfirmed && !bought && !!status.purchasesReady && canPurchase();
+  // Never offer something to an account that may have paid already. After an error the status is an old one.
+  const unconfirmed = !!status?.unconfirmed || isError;
+  const forSale = !!status?.enabled && isFetchedAfterMount && !active && !unconfirmed && !bought && !!status.purchasesReady && canPurchase();
   const offers = useQuery({
     queryKey: ['premium-offers', userId],
     queryFn: loadPremiumOffers,
@@ -59,11 +60,11 @@ export default function PremiumScreen() {
     />;
   }
 
-  if (!status || !status.enabled) {
+  if (!status?.enabled || (!isFetchedAfterMount && !isOffline)) {
     return <PageShell title="Premium">
       <PageCard>
         {isOffline ? <Text style={styles.text}>Für diese Seite brauchst du eine Internetverbindung.</Text>
-          : status ? <Text style={styles.text}>Diese Seite ist gerade nicht verfügbar.</Text>
+          : status && isFetchedAfterMount ? <Text style={styles.text}>Diese Seite ist gerade nicht verfügbar.</Text>
             : isError ? <>
               <Text accessibilityRole="alert" style={styles.text}>Der Stand deines Kontos konnte nicht geladen werden.</Text>
               <PageButton disabled={isFetching} label="Erneut versuchen" onPress={() => void refetch()} />
@@ -91,8 +92,8 @@ export default function PremiumScreen() {
   const buy = () => run(async () => {
     const result = await offer!.buy();
     if (result === 'cancelled') return 'Kauf abgebrochen. Es wurde nichts abgebucht.';
-    if (result === 'pending') return 'Der Kauf wartet noch auf eine Bestätigung im Store. Danach wird Premium freigeschaltet.';
     setBought(true);
+    if (result === 'pending') return 'Der Kauf wartet noch auf eine Bestätigung im Store. Danach wird Premium freigeschaltet.';
     const { data } = await refetch();
     if (!data?.premium) return 'Danke für deinen Kauf! Die Freischaltung dauert noch einen Moment.';
     void triggerHaptic('success');
@@ -100,9 +101,9 @@ export default function PremiumScreen() {
   });
   const restore = () => run(async () => {
     await restorePurchases();
-    const { data } = await refetch();
-    if (data?.premium) return 'Premium ist für dein Konto aktiv.';
-    return !data || data.unconfirmed
+    const { data, isError: failed } = await refetch();
+    if (data?.premium && !failed) return 'Premium ist für dein Konto aktiv.';
+    return failed || !data || data.unconfirmed
       ? 'Premium kann gerade nicht geprüft werden. Bitte versuche es später erneut.'
       : 'Es wurde kein laufender Kauf gefunden.';
   });
@@ -113,7 +114,7 @@ export default function PremiumScreen() {
     return '';
   });
 
-  const waiting = !active && (bought || status.unconfirmed);
+  const waiting = !active && (bought || unconfirmed);
   const primary = waiting
     ? <PageButton disabled={busy || isFetching || isOffline} label="Status aktualisieren" onPress={() => void refetch()} />
     : forSale && offer
@@ -144,7 +145,7 @@ export default function PremiumScreen() {
           <Text style={styles.text}>
             {active && status.passExpiresAt ? `Gültig bis ${formatPassEnd(status.passExpiresAt)}. Er endet von selbst.`
               : active ? 'Laufzeit und Verlängerung findest du in deinem Store.'
-                : status.unconfirmed ? 'Premium kann gerade nicht geprüft werden. Falls du es gekauft hast, versuche es gleich noch einmal.'
+                : unconfirmed ? 'Premium kann gerade nicht geprüft werden. Falls du es gekauft hast, versuche es gleich noch einmal.'
                   : `Noch ${status.remaining} von ${status.limit} Berechnungen in diesem Monat.`}
           </Text>
         </View>

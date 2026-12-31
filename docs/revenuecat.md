@@ -26,8 +26,8 @@ Preis aus dem Store. Einen Pass für Gruppen oder Freunde gibt es nicht.
   In einer Gruppe zählt nur, wer sucht. Danach antwortet der Server mit 429.
 - **Anfahrt:** Der Server entscheidet. Ohne Premium fragt er den BRouter nicht nach
   der Fahrt und liefert keine Felder dafür, nur `approachRequiresPremium: true`.
-  Als Parkplatz gilt ein Start nur, wenn die Koordinaten genau zu einem
-  gespeicherten Parkplatz gehören.
+  Als Parkplatz gilt ein Start nur, wenn die Koordinaten auf sechs Nachkommastellen
+  zu einem gespeicherten Parkplatz gehören.
 - **Gäste** im Onboarding bekommen bei eingeschaltetem Premium keine Anfahrt. Sie
   werden nicht im Monat gezählt, für sie gelten die bisherigen Grenzen.
 - **Urlaubspass:** genau 336 Stunden ab dem Kaufzeitpunkt. Wiederherstellen
@@ -38,7 +38,10 @@ Preis aus dem Store. Einen Pass für Gruppen oder Freunde gibt es nicht.
   bestätigten Zugang nutzt die kostenlosen Berechnungen weiter. Sind sie
   aufgebraucht, antwortet der Server mit 503 statt 429. Die App bietet dann keinen
   Kauf an, damit niemand doppelt zahlt.
+  Antwortet nur eine der beiden Abfragen (Abos, Käufe) nicht, gilt das nur für diese.
 - **Erstattung oder Entzug** gilt ab der nächsten Abfrage.
+- **Übernahme eines Altkontos:** Die Berechnungen beider Profile zählen zusammen,
+  Premium wandert mit.
 
 ## Einrichtung
 
@@ -101,7 +104,7 @@ Käufe im Test Store oder in einer Sandbox.
 ## Vor dem Einschalten prüfen
 
 - [ ] Ein Sandbox-Kauf auf Staging schaltet Premium frei. Wichtig: Eine falsche
-      Projekt-ID beantwortet RevenueCat wahrscheinlich mit 404, dann gelten alle
+      Projekt-ID beantwortet RevenueCat wahrscheinlich mit 404, dann gelten neue
       Konten still als kostenlos.
 - [ ] Kauf, Abbruch, ausstehende Zahlung und Wiederherstellung auf iOS und Android.
 - [ ] Kündigung mit Restlaufzeit, Ablauf, Erstattung und Zahlungsproblem.

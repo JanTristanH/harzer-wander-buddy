@@ -21,9 +21,9 @@ global.fetch = async (url, options) => {
   const { pathname, searchParams } = new URL(url);
   const [, customer, resource] = pathname.match(/^\/v2\/projects\/proj\/customers\/([^/]+)\/(subscriptions|purchases)$/);
   store.requests.push({ customer, resource, environment: searchParams.get('environment'), key: options.headers.Authorization });
-  if (store.down) throw new TypeError('fetch failed');
-  const items = store[resource][customer];
-  return items ? Response.json({ items }) : Response.json({ type: 'resource_missing' }, { status: 404 });
+  if (store.down === true || store.down === resource) throw new TypeError('fetch failed');
+  const known = store.subscriptions[customer] ?? store.purchases[customer];
+  return known ? Response.json({ items: store[resource][customer] ?? [] }) : Response.json({ type: 'resource_missing' }, { status: 404 });
 };
 const entitlements = lookup_key => ({ items: [{ lookup_key }] });
 const annual = (overrides = {}) => ({ gives_access: true, current_period_ends_at: Date.now() + 100 * DAY, ends_at: null,
@@ -117,6 +117,13 @@ test('a chosen parking spot is planned the same with and without Premium', async
   assert.deepEqual(paid.results, free.results);
 });
 
+test('a parking spot with more decimals than the app knows is still a chosen one', async t => {
+  await withDrives(t);
+  await UPDATE('hwb.db.ParkingSpots').set({ latitude: '51.800000123456789' }).where({ ID: p });
+  t.after(() => UPDATE('hwb.db.ParkingSpots').set({ latitude: '51.8' }).where({ ID: p }));
+  assert.ok((await plan({ latitudeStart: '51.8' })).results[0].driveThere);
+});
+
 test('Premium gives the drives and unlimited searches; the subject comes from the login', async t => {
   await withDrives(t);
   await setUsed(5);
@@ -174,6 +181,33 @@ test('without RevenueCat confirmed access lasts until its own end, and nobody el
   assert.equal((await status()).premium, false);
   store.down = true;
   assert.equal((await status()).premium, false, 'a withdrawn access does not come back');
+});
+
+test('a refund is remembered even when the search that found it is rejected', async () => {
+  store.purchases['subject-a'] = [pass()];
+  assert.equal((await status()).kind, 'pass');
+  await setUsed(5);
+  store.purchases['subject-a'][0].status = 'refunded';
+  assert.equal((await search()).status, 429);
+  store.down = true;
+  assert.equal((await status()).premium, false);
+});
+
+test('one unanswered request does not hide what the other one says', async () => {
+  store.subscriptions['subject-a'] = [annual()];
+  store.down = 'purchases';
+  assert.deepEqual([(await status()).kind, (await status('bob')).unconfirmed], ['annual', true]);
+  store.subscriptions['subject-a'] = [annual({ gives_access: false })];
+  assert.equal((await status()).premium, false);
+  store.down = true;
+  assert.equal((await status()).premium, false);
+});
+
+test('a wrong project ID does not take away confirmed access', async () => {
+  store.purchases['subject-a'] = [pass()];
+  await status();
+  store.purchases = {};
+  assert.equal((await status()).kind, 'pass');
 });
 
 test('in production sandbox purchases count only for named testers', async t => {

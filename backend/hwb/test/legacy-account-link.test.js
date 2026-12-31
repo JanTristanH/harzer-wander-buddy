@@ -37,6 +37,9 @@ test('a new login takes over the legacy profile with the same e-mail and merges 
   await INSERT.into('hwb.db.Friendships').entries({ ID: cds.utils.uuid(), fromUser_ID: 'new@hwb.de',
     toUser_ID: 'auth0|friend', status: 'pending', createdBy: 'new@hwb.de' });
   await INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'auth0|stranger', toUser: 'new@hwb.de' });
+  await INSERT.into('hwb.db.TourAutomationUsage').entries([{ createdBy: legacy, month: '2027-01', used: 1 },
+    { createdBy: 'new@hwb.de', month: '2027-01', used: 3 }, { createdBy: 'new@hwb.de', month: '2027-02', used: 2 }]);
+  await INSERT.into('hwb.db.PremiumAccess').entries({ createdBy: 'new@hwb.de', kind: 'annual', validUntil: '2027-12-01T00:00:00Z' });
 
   const offer = await candidate('new@hwb.de');
   assert.equal(offer.found, true);
@@ -59,6 +62,9 @@ test('a new login takes over the legacy profile with the same e-mail and merges 
   assert.equal(friendships[0].status, 'accepted');
   assert.equal((await SELECT.from('hwb.db.UserBlocks').where({ toUser: legacy })).length, 1);
   assert.equal(await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'new@hwb.de' }), undefined);
+  assert.deepEqual((await SELECT.from('hwb.db.TourAutomationUsage').orderBy('month')).map(row => [row.createdBy, row.used]),
+    [[legacy, 4], [legacy, 2]]);
+  assert.deepEqual((await SELECT.from('hwb.db.PremiumAccess')).map(row => row.createdBy), [legacy]);
   const mapping = await SELECT.one.from('hwb.db.AuthIdentities').where({ subject: 'new@hwb.de' });
   assert.equal(mapping.internalId, legacy);
 

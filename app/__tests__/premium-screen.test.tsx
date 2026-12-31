@@ -12,6 +12,7 @@ const free: PremiumStatus = {
 };
 let mockStatus: PremiumStatus | undefined;
 let mockStatusError = false;
+let mockFresh = true;
 let mockAuthenticated = true;
 let mockCanPurchase = true;
 const mockRefetch = jest.fn();
@@ -40,8 +41,8 @@ jest.mock('@/lib/premium', () => ({
   usePremiumStatus: () => {
     const [, update] = require('react').useReducer((n: number) => n + 1, 0);
     return {
-      data: mockStatus, isError: mockStatusError, isFetching: false,
-      refetch: async () => { const result = await mockRefetch(); update(); return result ?? { data: mockStatus }; },
+      data: mockStatus, isError: mockStatusError, isFetching: false, isFetchedAfterMount: mockFresh,
+      refetch: async () => { const result = await mockRefetch(); update(); return result ?? { data: mockStatus, isError: mockStatusError }; },
     };
   },
 }));
@@ -64,6 +65,7 @@ beforeEach(() => {
   client = new QueryClient();
   mockStatus = free;
   mockStatusError = false;
+  mockFresh = true;
   mockAuthenticated = true;
   mockCanPurchase = true;
   mockRefetch.mockReset();
@@ -135,6 +137,28 @@ test('nothing is sold to an account that may have paid already', async () => {
   expect(screen.getByText(/kann gerade nicht geprüft werden/)).toBeTruthy();
   expect(primaryButtons()).toEqual(['Status aktualisieren']);
   expect(mockOffers).not.toHaveBeenCalled();
+});
+
+test('an old status neither sells nor denies a purchase', async () => {
+  mockFresh = false;
+  const view = await show();
+  expect(screen.getByLabelText('Premium wird geladen')).toBeTruthy();
+  await view.unmount();
+  mockFresh = true;
+  mockStatusError = true;
+  await show();
+  expect(primaryButtons()).toEqual(['Status aktualisieren']);
+  await fireEvent.press(screen.getByRole('button', { name: 'Käufe wiederherstellen' }));
+  expect(await screen.findByText(/versuche es später erneut/)).toBeTruthy();
+  expect(mockOffers).not.toHaveBeenCalled();
+});
+
+test('while a payment is pending nothing else can be bought', async () => {
+  mockOffers.mockResolvedValue(offers(jest.fn(async () => 'pending')));
+  await show();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Für 7,99 € pro Jahr abonnieren' }));
+  expect(await screen.findByText(/wartet noch auf eine Bestätigung/)).toBeTruthy();
+  expect(primaryButtons()).toEqual(['Status aktualisieren']);
 });
 
 test('restoring says what the server found', async () => {

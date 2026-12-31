@@ -20,9 +20,12 @@ export function usePremiumStatus() {
     enabled: Boolean(isAuthenticated && userId && !isOffline),
     staleTime: 0,
     retry: false,
-    // An open page notices the end of the pass.
+    // After a purchase in the store, or a night in the background.
+    refetchOnWindowFocus: true,
+    // An open page notices the end of the pass and new free searches.
     refetchInterval: ({ state }) => {
       const end = state.data?.passExpiresAt;
+      if (state.data?.remaining === 0) return 15 * 60_000;
       return end && !state.error ? Math.max(60_000, Date.parse(end) - Date.now() + 1000) : false;
     },
   });

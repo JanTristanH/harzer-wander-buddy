@@ -69,7 +69,8 @@ async function withStore<T>(action: (store: typeof PurchasesModule, customer: st
 export function loadPremiumOffers(): Promise<PremiumOffers> {
   return withStore(async (store, customer) => {
     const offerings = await store.getOfferings();
-    const offering = offerings.all.premium ?? offerings.current;
+    // Any other offering could sell something the server does not accept.
+    const offering = offerings.all.premium;
     const offer = (item?: PurchasesPackage | null): PremiumOffer | null => item ? {
       price: item.product.priceString,
       buy: () => withStore(async (current, buyer) => {

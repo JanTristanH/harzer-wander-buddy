@@ -22,7 +22,7 @@ const tourAutomation = require('./tour-automation');
 const { createTourPreview, parseRouteCoordinates } = require('./tour-preview');
 const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = require('./tour-elevation');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
-const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
+const { compactPositionString, compactCoordinatesResult, roundCoordinate } = require('./route-geometry');
 const { brouterUrl, fetchBRouterRoute, routeElevations } = require('./brouter');
 const { isFaster, limited, withLiveWays } = require('./live-ways');
 const { getPremiumStatus, getSearchRights } = require('./premium');
@@ -1255,8 +1255,10 @@ async function planHikingRoutes(params, groupUserIds, currentUserId, { withAppro
     .columns('stamp_ID', 'createdBy').where(primaryVisits({ createdBy: { in: groupUserIds } })))
     .concat(await groupBookletVisits(groupUserIds));
   const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
-  const hasApproach = withApproach || graph.spots.some(spot => hasCoordinates(spot)
-    && Number(spot.latitude) === Number(params.latitudeStart) && Number(spot.longitude) === Number(params.longitudeStart));
+  // The app only knows the rounded coordinates.
+  const isStart = spot => hasCoordinates(spot) && ['latitude', 'longitude'].every(name =>
+    roundCoordinate(Number(spot[name])) === roundCoordinate(Number(params[`${name}Start`])));
+  const hasApproach = withApproach || graph.spots.some(isStart);
   const plan = live => planWithLiveWays({ params, groupUserIds, currentUserId, db, graph, regularKeys, stampings, parking, live, hasApproach });
   if (!process.env.BROUTER_URL?.trim()) return plan(null);
   const budget = createRouteBudget();
