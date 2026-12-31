@@ -365,6 +365,10 @@ export function TourRouteMap({
     : 0;
   const routeKey = useMemo(() => JSON.stringify([route.id, route.path.map(link =>
     [link.rank, link.travelTime?.positionString])]), [route.id, route.path]);
+  // Turning an iPad or resizing its window would leave part of the route outside.
+  const fitKey = Platform.OS === 'ios' && Platform.isPad
+    ? `${routeKey}:${Math.round(mapWidth)}:${Math.round(mapHeight)}`
+    : routeKey;
   const fittedRoute = useRef<string | null>(null);
   // Native maps add edgePadding to the permanent mapPadding during a fit; web does not.
   const fit = React.useCallback(() => {
@@ -372,7 +376,7 @@ export function TourRouteMap({
     // A hidden map can already report its full height but have no usable width.
     const inset = 45;
     if (mapWidth <= 2 * inset || mapHeight <= sheetPadding + 2 * inset) return;
-    fittedRoute.current = routeKey;
+    fittedRoute.current = fitKey;
     ref.current.fitToCoordinates(coordinates, {
       edgePadding: {
         top: inset, right: inset, left: inset,
@@ -380,12 +384,12 @@ export function TourRouteMap({
       },
       animated: false,
     });
-  }, [coordinates, mapHeight, mapWidth, ready, routeKey, sheetPadding]);
+  }, [coordinates, fitKey, mapHeight, mapWidth, ready, sheetPadding]);
   useEffect(() => {
-    if (fittedRoute.current === routeKey) return;
+    if (fittedRoute.current === fitKey) return;
     const frame = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(frame);
-  }, [fit, routeKey]);
+  }, [fit, fitKey]);
   if (!coordinates.length)
     return (
       <View style={ui.noMap}>

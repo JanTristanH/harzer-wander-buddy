@@ -57,6 +57,18 @@ export function getAppleLogoMapPadding(bottomInset: number, nativeTabs = false) 
   return { top: 0, right: APPLE_LOGO_SIDE_PADDING, bottom, left: APPLE_LOGO_SIDE_PADDING };
 }
 
+// The smallest full-screen iPad window (iPad mini in portrait) is 744 points wide.
+const PAD_MAP_MIN_WIDTH = 744;
+// The search in the 720-point tour column has 12 points of padding on each side.
+const PAD_MAP_COLUMN_WIDTH = 696;
+
+/** Centered column for the map controls and sheets of a wide iPad window; narrow windows have none. */
+export function getPadMapColumn(width: number, left: number, right: number) {
+  const available = width - left - right;
+  if (available < PAD_MAP_MIN_WIDTH) return undefined;
+  return { left: (available - PAD_MAP_COLUMN_WIDTH) / 2, maxWidth: PAD_MAP_COLUMN_WIDTH };
+}
+
 export function getDuoMapColumn(width: number, height: number, left: number, right: number) {
   const available = width - left - right;
   // A narrow window (including Split View) needs its full usable width.

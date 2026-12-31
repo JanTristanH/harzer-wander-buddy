@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { BuddyBackdrop } from '@/components/page-shell';
 

@@ -1,9 +1,15 @@
 import type { PropsWithChildren } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
 import { BackButton } from '@/components/page-shell';
-import { Fonts } from '@/constants/theme';
+import { Fonts, Layout } from '@/constants/theme';
 import { themedStyles } from '@/hooks/use-theme';
+
+/**
+ * Width limit for the page around a tour map. On an iPad the map fills the window; header and sheet
+ * keep to the usual column themselves.
+ */
+export const TOUR_PAGE_MAX_WIDTH = Platform.OS === 'ios' ? undefined : Layout.contentWidth;
 
 /** Compact bar above the tour map: round back button, serif title and page actions. */
 export function TourHeader({ title, backLabel, onBack, children }: PropsWithChildren<{
@@ -22,6 +28,6 @@ export function TourHeader({ title, backLabel, onBack, children }: PropsWithChil
 }
 
 const useStyles = themedStyles((colors) => ({
-  bar: { minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, gap: 8 },
+  bar: { width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center', minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, gap: 8 },
   title: { flex: 1, minWidth: 0, fontFamily: Fonts.serif, fontSize: 20, lineHeight: 26, color: colors.buddy.titleText },
 }));

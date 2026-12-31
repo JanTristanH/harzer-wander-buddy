@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import React, { useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 
 import MapView, { Marker, type Region } from '@/components/maps/map-primitives';
 import { MapStatusBarScrim } from '@/components/maps/map-status-bar-scrim';

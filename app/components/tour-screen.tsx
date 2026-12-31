@@ -9,7 +9,7 @@ import {
   buildGoogleMapsDirectionsUrl,
   buildTourShareUrl,
 } from "@/lib/tour-links";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useOpenTab } from '@/hooks/use-open-tab';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TourGpxExport } from "@/components/tour-gpx-export";
@@ -17,7 +17,7 @@ import { GroupSelector } from "@/components/group-selector";
 import { SignInRequiredScreen } from "@/components/auth-locked-state";
 import { BuddyBackdrop, BuddyBackground } from "@/components/page-shell";
 import { TourExperience } from "@/components/tour-experience";
-import { TourHeader } from "@/components/tour-header";
+import { TOUR_PAGE_MAX_WIDTH, TourHeader } from "@/components/tour-header";
 import {
   useTourDetailQuery,
   usePointsOfInterestQuery,
@@ -124,7 +124,7 @@ function SavedTour({ id }: { id: string }) {
     <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: colors.fill('#f5f3ee') }}>
       <BuddyBackdrop />
       <View
-        style={{ flex: 1, maxWidth: 720, width: "100%", alignSelf: "center" }}
+        style={{ flex: 1, maxWidth: TOUR_PAGE_MAX_WIDTH, width: "100%", alignSelf: "center" }}
       >
         <TourHeader title="Deine Tour" backLabel="Zurück zu Touren" onBack={goBack}>
           <GroupSelector />

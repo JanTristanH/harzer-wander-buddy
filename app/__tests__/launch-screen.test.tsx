@@ -8,6 +8,8 @@ const mockSetParams = jest.fn();
 let mockIntro: string | undefined;
 let mockSegments: string[];
 let mockColdStart: boolean;
+let mockRetryStart: jest.Mock | null = null;
+jest.mock('@/lib/auth', () => ({ useAuth: () => ({ retryStart: mockRetryStart }) }));
 jest.mock('@/lib/cold-start', () => ({
   isColdStart: () => mockColdStart,
   endColdStart: () => { mockColdStart = false; },
@@ -93,4 +95,18 @@ test('leaves a later visit to the start route at once', async () => {
   mockColdStart = false;
   await start();
   expect(picture()).toBeNull();
+});
+
+test('explains a slow start and offers another attempt once the account could not be loaded', async () => {
+  mockIntro = undefined;
+  mockSegments = [];
+  const view = await render(<LaunchScreenHost />);
+  expect(screen.queryByText(/Verbindung/)).toBeNull();
+  await act(async () => { jest.advanceTimersByTime(8000); });
+  expect(screen.getByText(/Verbindung ist gerade schwach/)).toBeTruthy();
+  mockRetryStart = jest.fn();
+  await view.rerender(<LaunchScreenHost />);
+  await fireEvent.press(screen.getByText('Erneut versuchen'));
+  expect(mockRetryStart).toHaveBeenCalledTimes(1);
+  mockRetryStart = null;
 });

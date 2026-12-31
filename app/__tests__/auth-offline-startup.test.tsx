@@ -11,6 +11,7 @@ import {
 } from '@/lib/odata-etag-cache';
 import { queryClient } from '@/lib/query-client';
 import { fetchCurrentUserProfile } from '@/lib/api';
+import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
 let mockOffline = false;
 let mockRestoring = false;
 const mockGetSession = jest.fn(async () => ({ data: { session: mockSession }, error: null }));
@@ -64,6 +65,10 @@ jest.mock('@/lib/api', () => ({ fetchCurrentUserProfile: jest.fn(), updateCurren
 let mockCompleted = false;
 jest.mock('@/lib/query-client', () => ({ queryClient: { cancelQueries: jest.fn(async () => {}), clear: jest.fn() } }));
 jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: jest.fn(async () => {}) }));
+jest.mock('@/lib/offline-owner-migration', () => {
+  const actual = jest.requireActual('@/lib/offline-owner-migration');
+  return { ...actual, migrateOfflineQueues: jest.fn(actual.migrateOfflineQueues) };
+});
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
 const session = (id: string, expired = false) => ({ user: { id }, access_token: id, refresh_token: 'test-only', expires_at: expired ? 1 : Date.now() / 1000 + 300, expires_in: 300 });
 const profileKey = (id: string) => `hwb-supabase-profile-https---test.supabase.co-${id}`;
@@ -159,6 +164,34 @@ describe('Apple login on iOS', () => {
     // A second load would interrupt the onboarding while it adopts a planned round.
     expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
     expect(result.current.isLoading).toBe(false);
+  });
+
+  it('keeps waiting for the account when the connection is lost while the Apple name is stored', async () => {
+    mockAppleSignIn.mockResolvedValueOnce({ identityToken: 'apple-id-token', fullName: { givenName: 'Erika' } });
+    mockIdToken.mockImplementationOnce(async () => {
+      mockSession = session('alice');
+      mockStorage.set('session-key', JSON.stringify(mockSession));
+      mockAuthListener('SIGNED_IN', mockSession);
+      return { error: null };
+    });
+    let nameStored!: (result: { error: Error | null }) => void;
+    mockUpdateUser.mockReturnValueOnce(new Promise(resolve => { nameStored = resolve; }));
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    await act(async () => { void hook.result.current.loginWithProvider?.('apple'); });
+    await waitFor(() => expect(mockUpdateUser).toHaveBeenCalled());
+
+    mockOffline = true;
+    await hook.rerender(undefined);
+    await waitFor(() => expect(hook.result.current.retryStart).toBeTruthy());
+    await act(async () => { nameStored({ error: null }); });
+    expect(hook.result.current.isAuthenticated).toBe(true);
+    expect(hook.result.current.isLoading).toBe(true);
+
+    mockOffline = false;
+    await hook.rerender(undefined);
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.hasCompletedOnboarding).toBe(true);
   });
 
   it('stays signed out without an error when Apple is canceled', async () => {
@@ -272,6 +305,164 @@ it('waits for query hydration before clearing a previous owner on an offline col
   expect(queryClient.clear).toHaveBeenCalledTimes(1);
   expect(mockGetSession).not.toHaveBeenCalled();
   expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+});
+
+describe('start with a weak signal', () => {
+  const profile = { id: 'internal-alice', name: 'Alice', onboardingCompleted: true };
+  function storeExpiredSession(cachedProfile?: object) {
+    mockStorage.set('session-key', JSON.stringify(session('alice', true)));
+    mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+    if (cachedProfile) mockStorage.set(profileKey('alice'), JSON.stringify({ profile: cachedProfile, fetchedAt: 1 }));
+  }
+  function delaySession() {
+    let answer!: (result: unknown) => void;
+    mockGetSession.mockReturnValueOnce(new Promise<any>(resolve => { answer = resolve; }));
+    return answer;
+  }
+
+  it('opens with the stored account while the token is renewed, then takes over the new token', async () => {
+    storeExpiredSession(profile);
+    const answer = delaySession();
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.currentUserProfile).toEqual(profile);
+    expect(hook.result.current.canPerformWrites).toBe(false);
+    // The expired token must not reach the server: its 401 would end the session.
+    expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+    expect(queryClient.clear).not.toHaveBeenCalled();
+
+    const renewed = { ...session('alice'), access_token: 'renewed' };
+    await act(async () => { answer({ data: { session: renewed }, error: null }); });
+    await waitFor(() => expect(hook.result.current.accessToken).toBe('renewed'));
+    expect(hook.result.current.canPerformWrites).toBe(true);
+    expect(hook.result.current.isLoading).toBe(false);
+  });
+
+  it('stays signed in when renewing the token fails', async () => {
+    storeExpiredSession(profile);
+    const answer = delaySession();
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    await act(async () => { answer({ data: { session: null }, error: new Error('Aborted') }); });
+    expect(hook.result.current.isAuthenticated).toBe(true);
+    expect(hook.result.current.authError).toBeNull();
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(mockStorage.has('session-key')).toBe(true);
+  });
+
+  it('offers another attempt instead of the onboarding while the account is unknown', async () => {
+    storeExpiredSession();
+    const answer = delaySession();
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isAuthenticated).toBe(true));
+    await act(async () => { answer({ data: { session: null }, error: new Error('Aborted') }); });
+    await waitFor(() => expect(hook.result.current.retryStart).toBeTruthy());
+    // Still loading: the start route would send an existing account to the onboarding.
+    expect(hook.result.current.isLoading).toBe(true);
+    expect(mockSignOut).not.toHaveBeenCalled();
+
+    mockSession = session('alice');
+    await act(async () => { hook.result.current.retryStart?.(); });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.retryStart).toBeNull();
+    expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice');
+  });
+
+  it('does not send an existing account to the onboarding when its profile fails to load after signing in', async () => {
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    (fetchCurrentUserProfile as jest.Mock).mockRejectedValueOnce(new Error('Aborted'));
+    mockSession = session('alice');
+    await act(async () => { mockAuthListener('SIGNED_IN', mockSession); });
+    await waitFor(() => expect(hook.result.current.retryStart).toBeTruthy());
+    expect(hook.result.current.isAuthenticated).toBe(true);
+    expect(hook.result.current.isLoading).toBe(true);
+
+    await act(async () => { hook.result.current.retryStart?.(); });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.retryStart).toBeNull();
+    expect(hook.result.current.hasCompletedOnboarding).toBe(true);
+  });
+
+  it.each([
+    ['without a stored profile', null, 'profile'],
+    ['with an unfinished stored profile', { id: 'internal-alice', name: 'Alice', onboardingCompleted: false }, 'profile'],
+    ['before the profile is requested', null, 'migration'],
+    ['before the session is applied', null, 'event'],
+  ])('keeps waiting for the account when the connection is lost right after signing in, %s', async (_name, profile, during) => {
+    if (profile) {
+      mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+      mockStorage.set(profileKey('alice'), JSON.stringify(profile));
+    }
+    let abort!: (error?: Error) => void;
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    mockSession = session('alice');
+    mockStorage.set('session-key', JSON.stringify(mockSession));
+    if (during === 'event') {
+      mockAuthListener('SIGNED_IN', mockSession);
+      abort = () => {};
+    } else if (during === 'migration') {
+      // The migration of older offline entries holds up the sign-in while the connection drops.
+      let migrate!: () => void;
+      (migrateOfflineQueues as jest.Mock).mockClear();
+      (migrateOfflineQueues as jest.Mock).mockReturnValueOnce(new Promise<void>(resolve => { migrate = resolve; }));
+      await act(async () => { mockAuthListener('SIGNED_IN', mockSession); });
+      await waitFor(() => expect(migrateOfflineQueues).toHaveBeenCalled());
+      abort = migrate;
+    } else {
+      (fetchCurrentUserProfile as jest.Mock).mockReturnValueOnce(new Promise((_, reject) => { abort = reject; }));
+      await act(async () => { mockAuthListener('SIGNED_IN', mockSession); });
+      await waitFor(() => expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1));
+    }
+
+    mockOffline = true;
+    await hook.rerender(undefined);
+    await waitFor(() => expect(hook.result.current.retryStart).toBeTruthy());
+    expect(hook.result.current.isLoading).toBe(true);
+    await act(async () => { abort(new Error('Aborted')); });
+    expect(hook.result.current.isLoading).toBe(true);
+
+    mockOffline = false;
+    await hook.rerender(undefined);
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.hasCompletedOnboarding).toBe(true);
+  });
+
+  it('confirms an unfinished stored profile although the token was only refreshed', async () => {
+    storeExpiredSession({ ...profile, onboardingCompleted: false });
+    delaySession();
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isAuthenticated).toBe(true));
+    (fetchCurrentUserProfile as jest.Mock).mockRejectedValueOnce(new Error('Timed out'));
+    await act(async () => { mockAuthListener('TOKEN_REFRESHED', session('alice')); });
+    await waitFor(() => expect(hook.result.current.retryStart).toBeTruthy());
+    expect(hook.result.current.isLoading).toBe(true);
+    mockSession = session('alice');
+    await act(async () => { hook.result.current.retryStart?.(); });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.hasCompletedOnboarding).toBe(true);
+  });
+
+  it('forgets the session at once when signing out during a hanging renewal', async () => {
+    storeExpiredSession(profile);
+    delaySession();
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isAuthenticated).toBe(true));
+    mockSignOut.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => { void hook.result.current.logout({ discardOfflineData: true }); });
+    await waitFor(() => expect(mockStorage.has('session-key')).toBe(false));
+    expect(hook.result.current.isAuthenticated).toBe(false);
+  });
+
+  it('signs out when the server rejects the stored session', async () => {
+    storeExpiredSession(profile);
+    const answer = delaySession();
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isAuthenticated).toBe(true));
+    await act(async () => { answer({ data: { session: null }, error: null }); });
+    await waitFor(() => expect(hook.result.current.isAuthenticated).toBe(false));
+  });
 });
 
 it('keeps a fresh profile snapshot untouched and refreshes a stale snapshot in the background', async () => {
