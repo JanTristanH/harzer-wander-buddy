@@ -7,6 +7,9 @@ module.exports = {
   // Keep Expo's default script normalization when adding this exclusion.
   sourceSkips: [
     'ExpoConfigVersions',
+    // `extra` only holds values read by JS (backend, Supabase, router), so an OTA update may change them.
+    // Values used by native code belong in plugin options or the ios/android sections, never only in `extra`.
+    'ExpoConfigExtraSection',
     'PackageJsonAndroidAndIosScriptsIfNotContainRun',
   ],
 };

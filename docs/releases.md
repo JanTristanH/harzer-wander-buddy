@@ -190,6 +190,13 @@ Danach startet jeder abgeschlossene iOS-Upload den Workflow, auch ein von Hand g
 den Build „Extern“ zu und reicht ihn zur Beta-Prüfung ein. Wird die Gruppe in App Store Connect
 umbenannt, muss der Name auch in `testflight.yml` geändert werden.
 
+**Verteilung anhalten:** In der EAS-Umgebung `production` die Variable `TESTFLIGHT_EXTERN_PAUSED` mit
+dem Wert `true` anlegen, Sichtbarkeit `plaintext`. Der Job wird dann übersprungen und der Build bleibt in App Store
+Connect liegen. Interne Gruppen mit automatischer Verteilung erhalten ihn trotzdem. Zum Fortsetzen die
+Variable löschen. Übersprungene Builds holt Expo nicht nach: Sie von Hand unter **TestFlight → Extern →
+Builds** hinzufügen. Der Schalter wirkt erst, wenn `testflight.yml` in dieser Fassung auf `main` liegt.
+Vor dem ersten Einsatz prüfen, dass der Lauf in Expo wirklich als übersprungen erscheint.
+
 Stand der Prüfung (31.12.2026), der automatische Weg ist **noch nicht live getestet**:
 
 - Im kostenlosen Tarif lehnt Expo TestFlight-Jobs mit `build_id` ab und verweist selbst auf
@@ -247,6 +254,25 @@ Backmerge-PR; er startet keine Production-App-Builds.
 Quellen: [EAS aus CI starten](https://docs.expo.dev/build/building-on-ci/),
 [Expo-Tokens](https://docs.expo.dev/accounts/programmatic-access/),
 [interne Verteilung](https://docs.expo.dev/build/internal-distribution/).
+
+### Testbuild für einen Wechsel des Supabase-Projekts
+
+Das Profil `umzug` baut eine intern verteilte App gegen ein neues Supabase-Projekt und ein Backend, das noch
+nicht live ist. Es nutzt die EAS-Umgebung `development`, denn eigene Umgebungen gibt es nur in bezahlten
+Tarifen. `preview` und `production` bleiben unberührt. Der eigene Channel `umzug` verhindert,
+dass ein Preview-OTA die Testwerte überschreibt.
+
+1. In der EAS-Umgebung `development` setzen: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
+   `EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (Web-Client aus
+   `app/lib/google-sign-in.ts`), `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` und `EXPO_PUBLIC_BACKEND_URL`.
+   Werte nicht ins Repo schreiben.
+2. `EXPO_PUBLIC_BACKEND_URL` ist bisher ein gemeinsamer Eintrag für alle drei Umgebungen. Dort nur `development`
+   abwählen und dafür einen eigenen Eintrag anlegen, nicht den gemeinsamen Wert ändern. Mit der
+   Produktionsadresse bricht der Build ab.
+3. In `app`: `npx eas-cli@latest build --platform <android|ios> --profile umzug`. iOS-Geräte vorher registrieren.
+4. Die App hat dieselbe Kennung wie die Store-App. Ein Zweitgerät verwenden oder vorher synchronisieren:
+   Ist eine Neuinstallation nötig, gehen nicht übertragene Stempel verloren.
+5. Nach dem Test die Werte aus `development` entfernen und den gemeinsamen Eintrag wiederherstellen.
 
 ## Release vorbereiten und freigeben
 
@@ -381,6 +407,15 @@ und die erste echte Version mit **Prepare Release** vorbereiten.
   Versionsgrenzen hinweg empfangen werden.
 - Build und OTA müssen dieselben EAS-Umgebungswerte verwenden, insbesondere
   für native Konfiguration wie den Google-Maps-Key.
+- Der Abschnitt `extra` der Expo-Konfiguration zählt nicht zum Fingerprint. Er enthält nur Werte für
+  JavaScript, etwa Backend- und Supabase-Adresse. Ein OTA kann sie deshalb ändern, etwa beim Wechsel
+  des Supabase-Projekts und für den Rückweg. Ein OTA mit falschen Werten erreicht damit aber auch die
+  installierten Apps und kann alle abmelden. Vor jedem manuellen OTA die Umgebung prüfen:
+  `npx eas-cli@latest env:exec production 'node scripts/check-ota-environment.cjs'`. Das prüft nur die Form;
+  Adressen selbst vergleichen. Werte, von denen nativer Code abhängt, nie nur in `extra` ablegen.
+- Diese Umstellung ändert die Runtime einmalig. Builds bis 3.1.0 erhalten danach keine OTA-Updates
+  aus neuerem Stand und brauchen einen neuen Store-Build.
+- Auch `eas.json` zählt zum Fingerprint. Nach einer Änderung dort erreichen OTAs ältere Builds nicht mehr.
 - Bei einem manuellen Android-OTA-Update für einen minimierten Production-Build
   `HWB_ANDROID_MINIFY=1` wie im Android-Buildprofil setzen, damit die
   Expo-Konfiguration für den Fingerprint übereinstimmt.

@@ -153,7 +153,9 @@ REST-Leserechte-Test (nur limit=0, keine Zeilen ausgegeben):
 
 ```bash
 # Werte privat setzen: HWB_STAGING_SUPABASE_URL, HWB_STAGING_PUBLISHABLE_KEY,
-# HWB_STAGING_USER_JWT (gültiger gewöhnlicher synthetischer Benutzer).
+# HWB_STAGING_USER_JWT (gültiger gewöhnlicher synthetischer Benutzer),
+# HWB_PRODUCTION_PROJECT_REF (Kennung des aktuellen Produktionsprojekts, 20 Zeichen;
+# Pflicht, damit das Skript nie gegen die Produktion läuft; nicht ins Repo schreiben).
 # Vollständige Liste aus Modell-/Kataloginventar UND allen Exposed Schemas bilden.
 export HWB_ISOLATED_SYNTHETIC_STAGING=yes
 export HWB_STAGING_RELATIONS_JSON='[{"schema":"public","name":"hwb_db_stampings"},{"schema":"public","name":"cds_model"}]'

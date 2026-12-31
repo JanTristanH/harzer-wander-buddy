@@ -26,6 +26,11 @@
       "channel": "preview",
       "autoIncrement": true
     },
+    "umzug": {
+      "extends": "preview",
+      "environment": "development",
+      "channel": "umzug"
+    },
     "production": {
       "node": "22.20.0",
       "autoIncrement": true,

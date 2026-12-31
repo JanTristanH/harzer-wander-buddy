@@ -12,6 +12,10 @@ jobs:
   testflight:
     name: Distribute to external testers
     type: testflight
+    # Pause switch: TESTFLIGHT_EXTERN_PAUSED=true in the EAS environment production (docs/releases.md).
+    # The condition can only read variables of an explicitly named environment.
+    environment: production
+    if: ${{ env.TESTFLIGHT_EXTERN_PAUSED != 'true' }}
     params:
       asc_build_id: ${{ app_store_connect.build_upload.build.id }}
       # Internal groups with automatic distribution receive the build anyway.

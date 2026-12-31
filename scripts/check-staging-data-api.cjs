@@ -7,7 +7,9 @@ async function main(env = process.env, request = fetch) {
   const origin = new URL(env.HWB_STAGING_SUPABASE_URL);
   assert.equal(origin.protocol, 'https:');
   assert(!origin.username && !origin.password && !origin.search && !origin.hash && origin.pathname === '/');
-  assert.notEqual(origin.hostname.split('.')[0], 'vdqdopjinjyginervesk');
+  // The current production project is named privately: the reference must not be committed.
+  assert.match(env.HWB_PRODUCTION_PROJECT_REF ?? '', /^[a-z0-9]{20}$/);
+  assert(!['vdqdopjinjyginervesk', env.HWB_PRODUCTION_PROJECT_REF].includes(origin.hostname.split('.')[0]));
   assert(env.HWB_STAGING_PUBLISHABLE_KEY);
   assert(env.HWB_STAGING_USER_JWT); // real ordinary test user, never service_role
   const relations = JSON.parse(env.HWB_STAGING_RELATIONS_JSON);

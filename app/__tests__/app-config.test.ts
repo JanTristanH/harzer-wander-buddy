@@ -137,6 +137,17 @@ it('requires explicitly configured EAS preview authentication', () => {
   expect(() => createExpoConfig({ EAS_BUILD_PROFILE: 'preview' })).toThrow('explicit HTTPS');
 });
 
+it('builds the umzug profile only with its own backend and Google client', () => {
+  const env = { EAS_BUILD_PROFILE: 'umzug', EXPO_PUBLIC_BACKEND_URL: 'https://test.example.org',
+    EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'client' };
+  expect(createExpoConfig(env).extra?.backendUrl).toBe('https://test.example.org');
+  expect(() => createExpoConfig({ ...env, EXPO_PUBLIC_AUTH_MODE: 'basic' })).toThrow('cannot use local Basic');
+  expect(() => createExpoConfig({ ...env, EXPO_PUBLIC_SUPABASE_URL: '' })).toThrow('explicit HTTPS');
+  expect(() => createExpoConfig({ ...env, EXPO_PUBLIC_BACKEND_URL: 'https://app.harzer-wander-buddy.de' })).toThrow('own backend URL');
+  expect(() => createExpoConfig({ ...env, EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: '' })).toThrow('own backend URL');
+});
+
 it('minifies Android preview and production while keeping preview-only optimizations separate', () => {
   const env = { EAS_BUILD_PROFILE: 'preview', EAS_BUILD_PLATFORM: 'android',
     EXPO_PUBLIC_BACKEND_URL: 'https://app.harzer-wander-buddy.de', EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
