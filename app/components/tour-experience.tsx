@@ -16,6 +16,7 @@ import {
   formatRouteOrder,
   formatTourDistance,
   formatTourDuration,
+  formatTourTrip,
   routeName,
   routeStopAccessibilityLabel,
   routeStopEntries,
@@ -62,6 +63,7 @@ export function TourExperience({
     [stampsOverview],
   );
   const group = (route.groupSize ?? 1) > 1;
+  const trip = formatTourTrip(route);
   const web = Platform.OS === 'web';
 
   return (
@@ -120,7 +122,8 @@ export function TourExperience({
       <Text style={styles.details}>
         {[formatTourElevation(route, ' · '), `${route.stampCount ?? 0} Stempel`].filter(Boolean).join(' · ')}
       </Text>
-      <RouteSourceNote sources={route.path.map((entry) => entry.travelTime?.source)} />
+      {trip && <Text style={styles.body}>{trip}</Text>}
+      <RouteSourceNote sources={[trip ? 'osm' : undefined, ...route.path.map((entry) => entry.travelTime?.source)]} />
       {description && <Text style={styles.body}>{description}</Text>}
       <Text accessibilityRole="header" style={styles.section}>Stationen</Text>
       {stops.map((entry, position) => {

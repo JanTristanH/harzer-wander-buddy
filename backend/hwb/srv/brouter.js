@@ -38,12 +38,12 @@ async function authorization({ hostname, origin }, signal) {
 }
 
 /** Returns null if there is no route and throws if BRouter cannot answer. */
-async function fetchBRouterRoute(baseUrl, points, { walk, offroad, signal }) {
+async function fetchBRouterRoute(baseUrl, points, { walk, offroad, alternative = 0, signal }) {
   // In the body and not in the URL, because servers log URLs and these are positions.
   const body = Object.entries({
     lonlats: points.map(point => point.join(',')).join('|'),
     profile: walk ? 'hiking-mountain' : 'car-fast',
-    alternativeidx: '0',
+    alternativeidx: String(alternative),
     format: 'geojson',
     ...(walk && { nogos: WALKING_NOGO }),
     // BRouter does not decode parameter names, so the colon must stay as it is.

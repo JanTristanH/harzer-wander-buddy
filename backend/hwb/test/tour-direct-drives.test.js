@@ -122,8 +122,8 @@ test('a chain is delivered as one direct drive that can be saved and drawn', asy
 
 test('a missed direct drive retries with off-road routing and then stays with Google', async t => {
   const detour = [[10.4, 51.8, 500], [10.7, 51.85, 600]];
-  const requests = await fakeBRouter(t, (attempt, response) => {
-    if (attempt === 1) response.writeHead(400).end('target island detected for section 0');
+  const requests = await fakeBRouter(t, (_, response) => {
+    if (!requests.at(-1).params['profile:use_offroad']) response.writeHead(400).end('target island detected for section 0');
     else sendRoute(response, detour, 4000, 360);
   });
   google.respond = () => ({ routes: [directRoute] });
@@ -131,10 +131,10 @@ test('a missed direct drive retries with off-road routing and then stays with Go
     .path.find(({ travelTime }) => travelTime.travelMode === 'drive').travelTime;
 
   let drive = await driveOf();
-  assert.deepEqual(requests.map(({ params }) => [params.profile, params['profile:use_offroad'], params.lonlats]), [
-    ['car-fast', undefined, '10.6,51.8|10.7,51.85'],
-    ['car-fast', '1', '10.6,51.8|10.7,51.85'],
-  ]);
+  // The search also asks for the drive from the start, which is at the same place.
+  const attempts = requests.filter(({ params }) => params.lonlats === '10.6,51.8|10.7,51.85')
+    .map(({ params }) => [params.profile, params['profile:use_offroad']].join(' '));
+  assert.deepEqual([...new Set(attempts)].sort(), ['car-fast ', 'car-fast 1']);
   assert.equal(google.requests.length, 1);
   assert.equal(Number(drive.durationSeconds), 420);
   assert.equal(drive.source, null);
@@ -152,6 +152,21 @@ test('a hanging BRouter leaves time to ask Google', { timeout: 20_000 }, async t
   google.respond = () => ({ routes: [directRoute] });
   assert.ok((await plan()).some(({ stampCount }) => stampCount === 2));
   assert.equal(google.requests.length, 1);
+});
+
+test('the drives from the start and back are part of the answer only', async t => {
+  assert.ok((await plan({ latitudeStart: '51.79' })).every(({ driveThere, driveBack }) => !driveThere && !driveBack));
+  assert.equal(google.requests.length, 1);
+  google.requests = [];
+  const requests = await fakeBRouter(t, (_, response) => {
+    const { lonlats, profile } = requests.at(-1).params;
+    if (profile !== 'car-fast' || !lonlats.includes('10.6,51.79')) response.writeHead(400).end('no track found at pass=0');
+    else sendRoute(response, lonlats.split('|').map(point => [...point.split(',').map(Number), 500]), 1500, 240);
+  });
+  const [round] = await plan({ latitudeStart: '51.79', allowDriveInRoute: false });
+  assert.deepEqual([round.driveThere, round.driveBack], Array(2).fill({ durationSeconds: 240, distanceMeters: 1500 }));
+  assert.equal(google.requests.length, 0);
+  assert.ok((await segments()).every(({ source }) => source !== 'osm'));
 });
 
 test('existing segments stay as they are and a repeated search needs no request', async () => {

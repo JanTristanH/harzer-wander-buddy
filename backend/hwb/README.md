@@ -523,6 +523,21 @@ sie nicht in Zugriffsprotokollen landen. BRouter braucht dafür
 `-DusePOSTRequests=true`. Liegt der Dienst auf Cloud Run (`*.run.app`), schickt CAP
 das ID-Token seines Dienstkontos mit.
 
+Die Tourenautomatik rechnet mit `BROUTER_URL` während der Suche nach (`srv/live-ways.js`):
+
+- Parkplätze in der Nähe des Starts sortiert sie nach echter Fahrzeit statt Luftlinie.
+- Gespeicherte Fußwege mit mehr als dem 1,5-Fachen der Luftlinie berechnet sie neu,
+  wenn eine gute Runde davon profitieren könnte. Kürzere Wege kommen als neue Zeile dazu,
+  bestehende Touren behalten ihre.
+- Läuft eine Runde länger auf demselben Weg zurück, sucht sie einen anderen, höchstens
+  8 % längeren.
+- `driveThere` und `driveBack` nennen die Fahrt vom Start zur Runde und zurück. Sie
+  zählen nicht zur Dauer und werden weder gespeichert noch protokolliert.
+
+Grenzen je Suche: 120 Anfragen und 8 Sekunden. Je Instanz laufen höchstens 8 Anfragen
+gleichzeitig und 4 Suchen mit Nachrechnen; weitere Suchen rechnen wie ohne BRouter.
+Für diese Berechnungen fragt CAP nie Google.
+
 BRouter nur privat betreiben, da die Anfragen Standorte enthalten. Image, Größe,
 Zugriffsschutz und Kartenaktualisierung: [deploy/brouter](../../deploy/brouter/README.md).
 Mit BRouter berechnete Wege liefern `source: 'osm'`. Die App nennt dann

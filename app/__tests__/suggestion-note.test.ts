@@ -1,4 +1,4 @@
-import { routeName, suggestionNote } from '@/lib/tour-automation';
+import { formatTourTrip, routeName, suggestionNote } from '@/lib/tour-automation';
 import type { HikingRouteRelaxation } from '@/lib/api';
 
 const relaxation = (overrides: Partial<HikingRouteRelaxation> = {}): HikingRouteRelaxation => ({
@@ -229,4 +229,11 @@ test('proposals start with different words, and each one keeps its own', () => {
   const names = () => Array.from({ length: 5 }, (_, i) => routeName({ ...route(), id: `leg-${i}` }, [parking]));
   expect(new Set(names()).size).toBeGreaterThan(1);
   expect(names()).toEqual(names());
+});
+
+test('the trip by car names both ways and stays away while one is unknown', () => {
+  const driveThere = { durationSeconds: 720, distanceMeters: 8400 };
+  expect(formatTourTrip({ driveThere, driveBack: { durationSeconds: 780, distanceMeters: 9000 } })).toBe(
+    'Mit dem Auto: Hinfahrt 12 Min. (8,4 km), Rückfahrt 13 Min. (9,0 km). Beides kommt zur Wanderzeit dazu.');
+  expect(formatTourTrip({ driveThere })).toBeNull();
 });

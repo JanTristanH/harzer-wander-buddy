@@ -164,6 +164,14 @@ export function formatTourDistance(meters: number | null) {
     : `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
 }
 
+/** The trip by car to the round and back, or null while it is unknown. */
+export function formatTourTrip({ driveThere, driveBack }: Pick<HikingRouteResult, 'driveThere' | 'driveBack'>) {
+  if (!driveThere || !driveBack) return null;
+  const [there, back] = [driveThere, driveBack].map(({ durationSeconds, distanceMeters }) =>
+    `${formatTourDuration(durationSeconds)} (${formatTourDistance(distanceMeters)})`);
+  return `Mit dem Auto: Hinfahrt ${there}, Rückfahrt ${back}. Beides kommt zur Wanderzeit dazu.`;
+}
+
 export function validateTimeBudget(minutes: string) {
   const value = Number(minutes);
   return (
