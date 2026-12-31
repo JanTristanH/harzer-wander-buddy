@@ -11,7 +11,9 @@ function runStep(name, env) {
   const step = workflow.split(/^ {6}- /m).find(part => part.startsWith(`name: ${name}\n`));
   assert.ok(step, `step "${name}" not found`);
   const script = step.split('run: |\n')[1].replace(/^ {10}/gm, '');
-  const stubs = 'gh() { echo "$BACKEND"; }\neas() { echo "eas $*" >&2; if [[ "$*" = *--json* ]]; then echo "$BUILDS"; return "${BUILD_EXIT:-0}"; fi; }\n';
+  const stubs = 'gh() { echo "$BACKEND"; }\neas() { echo "eas $*" >&2; case "$1 $*" in '
+    + 'integrations:asc:status*) echo "$ASC" ;; integrations:github:status*) echo "$GITHUB_LINK" ;; '
+    + 'submit*ios*) return "${IOS_SUBMIT_EXIT:-0}" ;; build*--json*) echo "$BUILDS"; return "${BUILD_EXIT:-0}" ;; esac; }\n';
   const { status, stdout, stderr } = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', stubs + script], {
     encoding: 'utf8',
     env: {
@@ -49,13 +51,13 @@ const finished = (platform, status = 'FINISHED') => ({ platform, status, id: `${
 const build = (env, builds = [], exit = 0) =>
   runStep('Build on EAS', { ...env, BUILDS: JSON.stringify(builds), BUILD_EXIT: String(exit) });
 const PLAY = /eas submit --platform android --profile production --id ANDROID-id .*--wait/;
-const TESTFLIGHT = /eas workflow:run \.eas\/workflows\/testflight\.yml -F build_id=IOS-id .*--wait/;
+const TESTFLIGHT = /eas submit --platform ios --profile production --id IOS-id .*--wait/;
 
 test('finished builds are only uploaded to the stores that were opted in', () => {
   const none = build(uploads(false, false, 'all'));
   assert.equal(none.status, 0);
   assert.match(none.output, /eas build --platform all /);
-  assert.doesNotMatch(none.output, /submit|workflow:run/);
+  assert.doesNotMatch(none.output, /submit|integrations/);
 
   const all = [finished('ANDROID'), finished('IOS')];
   for (const [play, testflight, platform] of [[true, false, 'android'], [false, true, 'ios'], [true, true, 'all']]) {
@@ -78,4 +80,27 @@ test('a failed or canceled build fails the job but does not hold back the other 
   const canceled = build(uploads(false, true, 'ios'), [finished('IOS', 'CANCELED')]);
   assert.equal(canceled.status, 1);
   assert.doesNotMatch(canceled.output, TESTFLIGHT);
+});
+
+test('the external group never blocks the upload, but a missing connection is pointed out', () => {
+  const ios = [finished('IOS')];
+  const run = env => build({ ...uploads(false, true, 'ios'), ...env }, ios);
+  const connected = { ASC: '{"status":"connected"}', GITHUB_LINK: '{"connected":true}' };
+
+  const automatic = run(connected);
+  assert.equal(automatic.status, 0);
+  assert.match(automatic.output, /::notice /);
+  assert.doesNotMatch(automatic.output, /::warning /);
+
+  // Not connected, revoked key, or the status command itself failed (no output).
+  for (const env of [{ ASC: '{"status":"not-connected"}' }, { ASC: '{"status":"invalid"}' }, { ASC: '' }, { GITHUB_LINK: '{"connected":false}' }]) {
+    const { status, output } = run({ ...connected, ...env });
+    assert.equal(status, 0);
+    assert.match(output, /::warning .*Extern/);
+    assert.doesNotMatch(output, /::notice /);
+  }
+
+  const failed = run({ ...connected, IOS_SUBMIT_EXIT: '1' });
+  assert.equal(failed.status, 1);
+  assert.doesNotMatch(failed.output, /::(notice|warning) /);
 });

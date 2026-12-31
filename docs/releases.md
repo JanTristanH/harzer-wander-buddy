@@ -134,18 +134,21 @@ Quellen: [EAS Submit für Android](https://docs.expo.dev/submit/android/),
 2. **Actions → Native Build → Run workflow**: Branch `main`, Plattform `ios`,
    Profil `production`, **`testflight` einschalten**. Es gelten dieselben Sperren wie bei
    Android, auch die für das Backend, und der Workflow wartet immer auf Build und Upload.
-   Grün heißt: Apple hat den Build verarbeitet, er ist der externen Gruppe zugewiesen und zur
-   Beta-Prüfung eingereicht.
-3. Über TestFlight installieren und Anmeldung, Karten und Stempelheft-Scan prüfen.
+   Grün heißt: Der Build ist in App Store Connect hochgeladen. Apple verarbeitet ihn danach noch,
+   meist einige Minuten.
+3. Die Meldung im Lauf zur Gruppe **„Extern“** beachten. Steht dort eine Warnung, den Build in
+   App Store Connect unter **TestFlight → Extern → Builds** von Hand hinzufügen und zur
+   Beta-Prüfung einreichen.
+4. Über TestFlight installieren und Anmeldung, Karten und Stempelheft-Scan prüfen.
 
-Den Upload übernimmt der EAS-Workflow `app/.eas/workflows/testflight.yml`, weil `eas submit`
-nur interne Gruppen beliefert. Interne Gruppen mit automatischer Verteilung erhalten den Build
-von selbst. Die externe Gruppe **„Extern“** (öffentlicher Link) erhält ihn, sobald Apple ihn in der
-Beta-Prüfung freigegeben hat; ausführlich geprüft wird meist nur der erste Build einer Version.
-Wird die Gruppe in App Store Connect umbenannt, muss der Name auch in dieser Datei geändert werden.
-Die Testinformationen (Beschreibung, Kontakt für die Beta-Prüfung) müssen dort vollständig sein, sonst
-scheitert die externe Verteilung.
-Zur App-Store-Prüfung reicht der Workflow nichts ein und veröffentlicht dort auch nichts.
+Den Upload übernimmt `eas submit`. Interne Gruppen mit automatischer Verteilung erhalten den Build
+danach von selbst. Die externe Gruppe **„Extern“** (öffentlicher Link) beliefert `eas submit` nicht.
+Das kann der EAS-Workflow `app/.eas/workflows/testflight.yml` übernehmen, sobald die
+[Expo-Verbindungen](#verteilung-an-extern-automatisieren) eingerichtet sind. Externe Tester erhalten
+den Build erst, wenn Apple ihn in der Beta-Prüfung freigegeben hat; ausführlich geprüft wird meist
+nur der erste Build einer Version. Die Testinformationen (Beschreibung, Kontakt für die Beta-Prüfung)
+müssen in App Store Connect vollständig sein, sonst scheitert die externe Verteilung.
+Zur App-Store-Prüfung reicht kein Workflow etwas ein und veröffentlicht dort auch nichts.
 
 **Android und iOS in einem Lauf:** Plattform `all` und **beide** Optionen einschalten. `all` mit nur
 einer Option bricht ab, damit kein Build ohne Upload liegen bleibt. Scheitert eine
@@ -158,20 +161,49 @@ prüfen, dieser Weg hat keine der Sperren aus dem Workflow:
 ```bash
 cd app
 npm ci
-npx eas-cli@latest workflow:run .eas/workflows/testflight.yml -F build_id=<BUILD-ID> --non-interactive --wait
+npx eas-cli@latest submit --platform ios --profile production --id <BUILD-ID> --non-interactive --wait
 ```
 
-Liegt der Build schon in TestFlight und nur die Verteilung ist gescheitert, ihn nicht erneut
-hochladen, sondern in App Store Connect unter **TestFlight → Extern → Builds** hinzufügen.
+Liegt der Build schon in App Store Connect und fehlt nur bei „Extern“, ihn nicht erneut
+hochladen, sondern dort unter **TestFlight → Extern → Builds** hinzufügen.
 
 Ist dagegen der Build gescheitert, den Workflow nur für diese Plattform neu starten.
 
 Der App-Store-Connect-API-Schlüssel liegt wie die Signierung bei EAS, die App-ID steht in
 `submit.production.ios` in `eas.json`. Weitere GitHub-Secrets sind nicht nötig.
 
-Quellen: [Automatisch einreichen](https://docs.expo.dev/build/automate-submissions/),
-[EAS-Job für TestFlight](https://docs.expo.dev/eas/workflows/pre-packaged-jobs/),
-[Ablauf und Exit-Code in der EAS CLI](https://github.com/expo/eas-cli/blob/main/packages/eas-cli/src/build/runBuildAndSubmit.ts).
+#### Verteilung an „Extern“ automatisieren
+
+Optional. Ohne diese Einrichtung läuft der Upload trotzdem grün durch und der Lauf warnt, dass
+„Extern“ von Hand zu ergänzen ist. Beide Verbindungen kann nur anlegen, wer Zugang zum Expo-Konto hat:
+
+1. **App Store Connect:** [expo.dev](https://expo.dev) → Projekt `harzer-wander-buddy-app` →
+   **Project settings → General → Connections** → App Store Connect verbinden, einen
+   **Team**-API-Schlüssel wählen (persönliche Schlüssel gehen nicht) und die App `6853268255` auswählen.
+2. **GitHub:** im selben Projekt die Seite **GitHub** öffnen, die Expo-GitHub-App für dieses
+   Repository installieren, das Repository verbinden und als **Base directory** `app` eintragen.
+3. Prüfen, in `app` nach `npm ci`: `npx eas-cli@latest integrations:asc:status` und
+   `npx eas-cli@latest integrations:github:status`.
+
+Danach startet jeder abgeschlossene iOS-Upload den Workflow, auch ein von Hand gestarteter. Er weist
+den Build „Extern“ zu und reicht ihn zur Beta-Prüfung ein. Wird die Gruppe in App Store Connect
+umbenannt, muss der Name auch in `testflight.yml` geändert werden.
+
+Stand der Prüfung (31.12.2026), der automatische Weg ist **noch nicht live getestet**:
+
+- Im kostenlosen Tarif lehnt Expo TestFlight-Jobs mit `build_id` ab und verweist selbst auf
+  `asc_build_id`. Das steht nur in der Fehlermeldung, nicht in der Doku. Der frühere Weg über
+  `build_id` war vor dem ersten echten Upload nie gelaufen und scheiterte genau daran.
+- Für den Auslöser `app_store_connect` nennt die Doku keine Tarifgrenze, sichert ihn für den
+  kostenlosen Tarif aber auch nicht zu.
+- Dass zusätzlich die GitHub-Verbindung nötig ist, steht dort nicht ausdrücklich. Es ist abgeleitet:
+  Expo muss die Workflowdatei aus dem Repository lesen, vermutlich vom Default-Branch `main`.
+- Der Auslöser meldet den fertigen Upload, nicht das Ende der Verarbeitung bei Apple. Scheitert der
+  Job deshalb, ihn in Expo erneut starten oder den Build von Hand hinzufügen.
+
+Quellen: [EAS Submit für iOS](https://docs.expo.dev/submit/ios/),
+[EAS-Job für TestFlight](https://docs.expo.dev/eas/workflows/pre-packaged-jobs/#testflight),
+[Auslöser über App Store Connect](https://docs.expo.dev/eas/workflows/get-started/#trigger-workflows-from-app-store-connect-events).
 
 ### Expo einmalig vorbereiten
 
