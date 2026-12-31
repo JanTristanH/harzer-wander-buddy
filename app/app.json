@@ -7,14 +7,24 @@
     "scheme": "harzerwanderbuddyapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
       },
       "bundleIdentifier": "de.nordpfadsolutions.harzerwanderbuddy",
       "scheme": "com.googleusercontent.apps.896279336322-462gtv97tah0hsefreh0vk4acmm5kc6n",
       "usesAppleSignIn": true,
+      "associatedDomains": [
+        "applinks:app.harzer-wander-buddy.de",
+        "webcredentials:app.harzer-wander-buddy.de"
+      ],
       "infoPlist": {
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ],
         "GIDClientID": "896279336322-462gtv97tah0hsefreh0vk4acmm5kc6n.apps.googleusercontent.com",
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Harzer Wanderbuddy verwendet deinen Standort für Karte, Entfernungen und nahe Parkplätze.",
@@ -33,6 +43,20 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png"
       },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "app.harzer-wander-buddy.de",
+              "path": "/auth/callback"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "predictiveBackGestureEnabled": false,
       "config": {},
       "blockedPermissions": [

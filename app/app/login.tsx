@@ -104,7 +104,7 @@ function ConfirmationScreen({ email, resendAt, onBack }: { email: string; resend
 function LiveLoginScreen() {
   const colors = useTheme();
   const styles = useStyles();
-  const { pendingConfirmation, clearAuthFeedback, authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
+  const { pendingConfirmation, clearAuthFeedback, authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider, retryStart } =
     useAuth();
 
   const goBack = useBuddyBack('/(tabs)');
@@ -162,7 +162,7 @@ function LiveLoginScreen() {
     return <SignedInRedirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
   }
 
-  if (pendingConfirmation && !passwordRecovery) {
+  if (pendingConfirmation && !passwordRecovery && !retryStart) {
     return <ConfirmationScreen {...pendingConfirmation} onBack={() => {
       clearAuthFeedback?.();
       setTab('login');
@@ -320,10 +320,19 @@ function LiveLoginScreen() {
                 </MotionButton>
               ) : null}
 
+              {retryStart ? (
+                <Text accessibilityRole="alert" style={styles.errorText}>
+                  Dein Konto konnte bei der schwachen Verbindung noch nicht geladen werden. Du bleibst angemeldet.
+                </Text>
+              ) : null}
               <PageButton
-                disabled={blocked}
-                label={isLoading ? 'Wird vorbereitet...' : actionLabel}
+                disabled={blocked && !retryStart}
+                label={retryStart ? 'Erneut versuchen' : isLoading ? 'Wird vorbereitet...' : actionLabel}
                 onPress={() => {
+                  if (retryStart) {
+                    retryStart();
+                    return;
+                  }
                   if (isSignup && (!confirmation || confirmation !== passwords.signup)) {
                     setCheckPasswords(true);
                     return;

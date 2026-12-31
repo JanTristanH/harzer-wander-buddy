@@ -42,7 +42,7 @@ Wahrheitsgemäß: nutzergenerierte Inhalte JA (Namen, Profilbilder, Touren; Filt
 
 ## App-Prüfung
 
-Anmeldung erforderlich: ja. Kontakt: Tristan Heisecke, info@harzer-wander-buddy.de. Telefon: fehlt, trägt der Nutzer ein.
+Anmeldung erforderlich: ja. Kontakt: Tristan Heisecke, info@harzer-wander-buddy.de. Telefon: +49 1520 4342675 (öffentlich, steht auch im Impressum).
 
 Hinweise (englisch):
 
@@ -67,6 +67,6 @@ Contact: info@harzer-wander-buddy.de
 
 ## Offen beim Nutzer
 
-- Telefonnummer für den Prüfkontakt (nicht öffentlich) und für den Händlerstatus (öffentlich)
+- Telefonnummer +49 1520 4342675 in App Store Connect für den Prüfkontakt (dort nicht öffentlich) und für den Händlerstatus (öffentlich) eintragen
 - Inhaltsrechte: Erklärung zu Inhalten Dritter (Karten, Fotos, Stempelstellendaten)
 - Einreichung zur Prüfung

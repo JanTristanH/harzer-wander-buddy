@@ -7,7 +7,7 @@ import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { BuddyColors, Fonts, Layout, OnImage, Themes, type Theme } from '@/constants/theme';
 import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
-import { TourHeader } from '@/components/tour-header';
+import { TOUR_PAGE_MAX_WIDTH, TourHeader } from '@/components/tour-header';
 import TourScreen from '@/components/tour-screen';
 import { TourSheet, type TourSheetRef } from '@/components/tour-sheet';
 import { TourStopRow } from '@/components/tour-stop-row';
@@ -39,7 +39,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import MapView, { Marker, Polyline, type MapViewRef, type Region } from '@/components/maps/map-primitives';
@@ -2370,7 +2370,7 @@ function TourEditor() {
         <View style={styles.column}>
           <TourHeader title="Tour planen" backLabel="Zurück" onBack={handleBackPress} />
           {isLoading ? (
-            <View accessibilityLabel="Tour wird geladen" style={styles.loading}>
+            <View accessibilityLabel="Tour wird geladen" style={[styles.loading, styles.mapColumn]}>
               <SkeletonBlock height={280} radius={24} width="100%" />
               <SkeletonBlock height={26} radius={12} tone="strong" width="62%" />
               <SkeletonBlock height={16} radius={8} width="44%" />
@@ -2573,7 +2573,7 @@ function TourEditor() {
       </MapView>
 
       <View pointerEvents="box-none" style={styles.mapOverlay}>
-        <View style={styles.search}>
+        <View style={[styles.search, styles.mapColumn]}>
           <Feather color={colors.buddy.placeholder} name="search" size={18} />
           <ClearableSearchInput
             onBlur={() => {
@@ -2609,7 +2609,7 @@ function TourEditor() {
         </View>
 
         {showSearchPopover ? (
-          <View style={[styles.searchResults, {
+          <View style={[styles.searchResults, styles.mapColumn, {
             maxHeight: Math.max(120, routeMapHeight - Math.max(keyboardHeight, insets.bottom) - SEARCH_RESULTS_TOP - 12),
           }]}>
             <MapSearchResults>
@@ -2852,7 +2852,8 @@ function TourEditor() {
         </TourSheet>
 
         {selectedMapItem && !isSearchFocused ? (
-          <View style={[styles.selectionCard, { bottom: Math.max(12, insets.bottom) }]}>
+          <View pointerEvents="box-none" style={[styles.selectionArea, { bottom: Math.max(12, insets.bottom) }]}>
+          <View style={styles.selectionCard}>
             <View style={styles.selectionHeader}>
               <Pressable
                 accessibilityRole="button"
@@ -2921,10 +2922,12 @@ function TourEditor() {
               </>
             )}
           </View>
+          </View>
         ) : null}
 
         {!selectedMapItem && selectedExternalPlace && !isSearchFocused ? (
-          <View style={[styles.selectionCard, { bottom: Math.max(12, insets.bottom) }]}>
+          <View pointerEvents="box-none" style={[styles.selectionArea, { bottom: Math.max(12, insets.bottom) }]}>
+          <View style={styles.selectionCard}>
             <View style={styles.selectionHeader}>
               <View style={styles.selectionCopy}>
                 <Text numberOfLines={2} style={styles.selectionTitle}>{selectedExternalPlace.name}</Text>
@@ -2938,6 +2941,7 @@ function TourEditor() {
             {nearbyStamps.length > 0
               ? renderNearbyStamps('In der Nähe')
               : <Text style={styles.body}>Dieser Ort dient zur Orientierung. In der Nähe gibt es keine passenden Stempel.</Text>}
+          </View>
           </View>
         ) : null}
       </View>
@@ -3019,7 +3023,8 @@ const floating = (colors: Theme) => ({
 
 const useStyles = themedStyles((colors) => ({
   safeArea: { flex: 1, backgroundColor: colors.fill('#f5f3ee') },
-  column: { flex: 1, width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center' },
+  column: { flex: 1, width: '100%', maxWidth: TOUR_PAGE_MAX_WIDTH, alignSelf: 'center' },
+  mapColumn: { width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center' },
   loading: { flex: 1, paddingHorizontal: 16, paddingTop: 12, gap: 14 },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 10 },
   errorTitle: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28, textAlign: 'center' },
@@ -3116,7 +3121,8 @@ const useStyles = themedStyles((colors) => ({
   footer: { flexDirection: 'row', gap: 10 },
   footerButton: { flex: 1 },
 
-  selectionCard: { ...floating(colors), position: 'absolute', left: 12, right: 12, borderRadius: 24, padding: 14, gap: 10, elevation: 12 },
+  selectionArea: { position: 'absolute', width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center', paddingHorizontal: 12, elevation: 12 },
+  selectionCard: { ...floating(colors), borderRadius: 24, padding: 14, gap: 10, elevation: 12 },
   selectionHeader: { flexDirection: 'row', alignItems: 'center' },
   selectionInfo: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   selectionArtwork: { width: 56, height: 56, borderRadius: 16 },

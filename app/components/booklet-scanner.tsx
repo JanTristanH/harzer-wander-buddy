@@ -4,7 +4,7 @@ import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Style
 import { IconSwap } from '@/components/ui/feedback';
 import Svg, { Line, Polygon } from 'react-native-svg';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '@/components/safe-area';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';

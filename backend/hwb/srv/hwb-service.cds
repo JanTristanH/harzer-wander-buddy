@@ -237,16 +237,17 @@ service api @(requires: 'authenticated-user') {
     @requires: 'admin'
     action   DeleteSpotWithRoutes(SpotId : UUID)                       returns String;
 
-    function calculateHikingRoute(maxDepth : Integer,
-                                  maxDuration : Integer,
-                                  maxDistance : Integer,
-                                  minStampCount : Integer,
-                                  allowDriveInRoute : Boolean,
-                                  latitudeStart : String,
-                                  longitudeStart : String,
-                                  groupMode : String,
-                                  groupFilterStampings : String,
-                                  ensureResult : Boolean)              returns HikingRouteCalculationResponse;
+    // An action, so that the search parameters travel in the request body.
+    action   searchHikingRoutes(maxDepth : Integer,
+                                maxDuration : Integer,
+                                maxDistance : Integer,
+                                minStampCount : Integer,
+                                allowDriveInRoute : Boolean,
+                                latitudeStart : String,
+                                longitudeStart : String,
+                                groupMode : String,
+                                groupFilterStampings : String,
+                                ensureResult : Boolean)                returns HikingRouteCalculationResponse;
 
     action   getRouteToStampFromPosition(stampId : UUID,
                                          latitude : Double,
@@ -968,12 +969,12 @@ service public @(requires: 'any') {
     // Lets guests plan a first solo round during onboarding. Saving it still
     // requires an account; the handler limits parallel and per-minute searches
     // for all guests of a server process together.
-    function calculateGuestHikingRoute(maxDuration : Integer,
-                                       maxDistance : Integer,
-                                       minStampCount : Integer,
-                                       latitudeStart : String,
-                                       longitudeStart : String,
-                                       ensureResult : Boolean) returns api.HikingRouteCalculationResponse;
+    action searchGuestHikingRoutes(maxDuration : Integer,
+                                   maxDistance : Integer,
+                                   minStampCount : Integer,
+                                   latitudeStart : String,
+                                   longitudeStart : String,
+                                   ensureResult : Boolean) returns api.HikingRouteCalculationResponse;
 
     @readonly
     entity AppAnnouncements as projection on db.AppAnnouncements;

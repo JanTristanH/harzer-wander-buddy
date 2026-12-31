@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
-import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
+import { type EdgeInsets } from 'react-native-safe-area-context';
 
 /** Insets of the whole window, from above the offline banner. */
 export const WindowInsetsContext = createContext<EdgeInsets | null>(null);

@@ -39,7 +39,7 @@ import {
   type TextStyle,
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { BookletScanner } from '@/components/booklet-scanner';
 import { RedateVisitsDialog } from '@/components/redate-visits-dialog';
@@ -47,6 +47,7 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
 import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
+import { SlowLoadingText } from '@/components/slow-loading-text';
 import { StampListItem } from '@/components/stamp-list-item';
 import { StampSwipeRow } from '@/components/stamp-swipe-row';
 import { StampSelectionCelebration, StampSelectionFill } from '@/components/stamp-selection-feedback';
@@ -1692,7 +1693,9 @@ export default function StampsScreen() {
             </View>
           </View>
 
-          <Text style={styles.helperText}>Stempelstellen werden geladen …</Text>
+          <SlowLoadingText slow="Deine Verbindung ist gerade schwach. Die Stempelstellen werden weiter geladen …" style={styles.helperText}>
+            Stempelstellen werden geladen …
+          </SlowLoadingText>
         </View>
       </SafeAreaView>
     );

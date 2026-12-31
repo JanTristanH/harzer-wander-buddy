@@ -38,7 +38,7 @@ keeps its old schema. Delete it to start again from the updated `db.sqlite` seed
 - run `cds watch` to start the backend
 - the frontend is also served via the cds server
   - Maintained web entry: http://localhost:4004/app/rnweb
-  - The legacy UI5 entry redirects to the RN web login.
+  - Old addresses of the removed UI5 frontend redirect to the RN web start page.
 - The profiles `memory`, `development` and `production` are available and can be selected using the `--profile` flag
   - `development` is selected as default with a persistent database
   - to get dummy data, rename the folder `DoNotDeploy-data` to `data` and run `cds deploy`
@@ -77,7 +77,7 @@ Open the RN web app through CAP:
 - http://localhost:4004/app/rnweb
 
 Supabase Auth configuration, callback allowlists and server secrets are described
-in [the migration runbook](../../docs/supabase-auth-migration.md). The former UI5
+in [the migration runbook](../../docs/supabase-auth-migration.md). The former
 cookie-login entry points redirect to the maintained RN web login.
 
 ## Needed Environment variables
@@ -99,7 +99,7 @@ with the prefix `[configuration]`. Without a valid `SUPABASE_URL` or `SUPABASE_S
 it stops, because no signed-in request could succeed. Other problems only switch off a
 feature, so the server still starts.
 
-You must also provide an API key in `app/frontendhwb/index.html` to load the Google Maps script. For deployment, environment variables may be provided directly to the container.
+For deployment, environment variables may be provided directly to the container.
 
 ## Database
 
@@ -216,7 +216,7 @@ npm run download-csv-exports -- \
 - add elevation to travel times ✔️
 - verify deploy works without deleting prod data ✔️
 - call `addElevationToAllTravelTimes` on live system ✔️
-- /policies/terms-of-service & /policies/privacy-policy => maintain on website ✔️
+- privacy policy & usage notes => maintain in `srv/legal-content.js` only; the website pages /policies/privacy-policy & /policies/terms-of-service forward to /legal/datenschutz & /legal/nutzungshinweise ✔️
 - maintain cookie policy (currently only tecnical cookie, so not needed ✔️)
 - Filtering on Map view -> Goethe weg usw. ❌
 - upgrade developer to production key ❌
@@ -309,18 +309,21 @@ npm run download-csv-exports -- \
 
 ## Tourenautomatik: API-Vertrag
 
-`calculateHikingRoute` liefert `{ results, searchLimited }`. `maxDuration` ist das
+Die App sucht per POST mit den Angaben im Anfrageinhalt: `searchHikingRoutes` (angemeldet)
+und `searchGuestHikingRoutes` (Gäste, Dienst `public`).
+
+Die Suche liefert `{ results, searchLimited }`. `maxDuration` ist das
 Zeitbudget in Sekunden inklusive Rückweg und optionaler Fahrten zwischen
 Parkplätzen; die Anreise zum ersten Parkplatz und Pausen sind nicht enthalten.
 Die Suche darf mehrere gespeicherte Fahrten zwischen Parkplätzen verketten. Vor der
-Ausgabe ersetzt das Backend jede Kette durch eine mit der Google Maps Routes API berechnete
-Direktfahrt vom ersten zum letzten Parkplatz, ohne Zwischenparkplätze:
+Ausgabe ersetzt das Backend jede Kette durch eine Direktfahrt vom ersten zum
+letzten Parkplatz, ohne Zwischenparkplätze.
 
-- Google wird nur für ausgewählte Vorschläge gefragt, je gerichtetem Parkplatzpaar
-  höchstens einmal pro Suche, mit höchstens 10 Anfragen und 8 Sekunden Gesamtzeit.
-  Nach drei Fehlern startet die Suche keine weiteren Anfragen.
-  Die Anfragen zählen zum monatlichen Routes-Limit. Gäste planen ohne Fahrten und
-  lösen keine Anfrage aus.
+- Die Suche berechnet Direktfahrten nur für ausgewählte Vorschläge, je
+  gerichtetem Parkplatzpaar höchstens einmal, mit höchstens 10 Berechnungen und
+  8 Sekunden Gesamtzeit. Nach drei Fehlern startet sie keine weiteren
+  Berechnungen. Google-Aufrufe zählen zum monatlichen Routes-Limit.
+  Gäste planen ohne Fahrten und lösen keine Anfrage aus.
 - Ist für das gerichtete Paar schon eine Direktfahrt gespeichert, wird sie ohne neue
   Anfrage verwendet.
 - Führt eine Kette zu einem ihrer Parkplätze zurück (A → B → A), entfällt dieser Teil.
@@ -499,6 +502,23 @@ backgrounding the app or leaving the screen stops after the current request.
 Keep the screen open to finish the run. If you return later, starting again safely
 skips images already processed by the server. The control requires admin access
 and an online connection.
+
+## Routing mit BRouter
+
+Mit `BROUTER_URL` (Basis-URL, z. B. `http://brouter:17777`) berechnet CAP neue
+Fuß- und Autowege über einen selbst betriebenen BRouter. Für Fußwege nutzt CAP
+`hiking-mountain` mit gesperrter Titan-RT-Hängebrücke und übernimmt die Höhen aus
+BRouter. Gehzeiten entsprechen bei allen Routen 4 km/h ohne Steigungszuschlag
+(mindestens 60 Sekunden bei positiver Distanz).
+
+Autowege versucht CAP zuerst mit `car-fast`, dann zusätzlich mit
+`profile:use_offroad=1`. Ohne passenden Weg fragt CAP Google und versucht BRouter
+mit Anfang, Mitte und Ende der Google-Linie als Zwischenpunkten. Liefert auch
+dieser Versuch keinen passenden Weg, verwendet CAP die Google-Linie. Bei Ausfall
+von BRouter und ohne `BROUTER_URL` übernimmt Google die Routenberechnung.
+
+BRouter nur privat betreiben, da die Anfragen Standorte enthalten. Datenquelle
+© OpenStreetMap-Mitwirkende, [ODbL](https://www.openstreetmap.org/copyright).
 
 ## Google-Maps-Budgets
 

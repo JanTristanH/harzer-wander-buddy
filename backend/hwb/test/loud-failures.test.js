@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { before, beforeEach, test } = require('node:test');
+const { fakeBRouter } = require('./fixtures/brouter-server');
 const cds = require('@sap/cds/lib');
 
 // Google is always mocked: these tests must never cause real requests.
@@ -94,6 +95,12 @@ test('the admin calculation stops early instead of using up the monthly budget',
   respond = outage;
   assert.equal((await run()).status, 502);
   assert.equal(googleRequests, 3);
+  // A failing BRouter is not asked for every remaining route either.
+  await t.test('with BRouter', async brouter => {
+    const requests = await fakeBRouter(brouter, (_, response) => response.destroy());
+    assert.equal((await run()).status, 502);
+    assert.equal(requests.length, 3);
+  });
   // Every paid route is stored under its real destination, so a second run has nothing left to pay for.
   const route = { duration: '60s', distanceMeters: 50, polyline: { geoJsonLinestring: { coordinates: [[10.5, 51.8], [10.6, 51.8]] } } };
   respond = () => ({ body: { status: 'OK', results: [{ elevation: 500 }], routes: [route] } });

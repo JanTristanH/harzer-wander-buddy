@@ -4,7 +4,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Dimensions, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '@/components/safe-area';
 import { announce } from '@/components/booklet-scan-progress';
 import { MotionButton } from '@/components/ui/motion';
 import { useMotionPreference } from '@/hooks/motion-preference';

@@ -15,7 +15,7 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '@/components/safe-area';
 
 import { BadgeButton } from '@/components/badge-ui';
 import { ProfileErrorState, ProfileLoadingState } from '@/components/profile-view';

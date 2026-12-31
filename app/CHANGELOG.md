@@ -1,5 +1,25 @@
 # Changelog
 
+## [3.0.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.13.0...app-v3.0.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **app:** Tourensuche auf POST-Anfrage umstellen ([#625](https://github.com/JanTristanH/harzer-wander-buddy/issues/625))
+
+### Features
+
+* **app:** Anmeldung über die Webadresse in die App zurückführen ([#629](https://github.com/JanTristanH/harzer-wander-buddy/issues/629)) ([c4cd5bf](https://github.com/JanTristanH/harzer-wander-buddy/commit/c4cd5bf8f2229c57f5feea72dd98da00b1d52a17))
+* **app:** App für das iPad anbieten ([#623](https://github.com/JanTristanH/harzer-wander-buddy/issues/623)) ([c103ce3](https://github.com/JanTristanH/harzer-wander-buddy/commit/c103ce3e585450ceaff368fe4e08e8a9921c1327))
+
+
+### Bug Fixes
+
+* **app:** App bei schwachem Empfang sofort mit lokalen Daten starten ([#622](https://github.com/JanTristanH/harzer-wander-buddy/issues/622)) ([0ce5dc7](https://github.com/JanTristanH/harzer-wander-buddy/commit/0ce5dc7524fb491102b23df808ade899e99cef39))
+* **app:** Kartendetails beim Hineinzoomen aufgeklappt lassen ([#619](https://github.com/JanTristanH/harzer-wander-buddy/issues/619)) ([2419f44](https://github.com/JanTristanH/harzer-wander-buddy/commit/2419f44a9dfd65c9489ad243109bb2950d139f8c))
+* **app:** Tourensuche auf POST-Anfrage umstellen ([#625](https://github.com/JanTristanH/harzer-wander-buddy/issues/625)) ([e9a228a](https://github.com/JanTristanH/harzer-wander-buddy/commit/e9a228a6c55d457c8c4994998bf391ab58881c52))
+* **app:** Zurück-Pfeil auf dem iPad unter die Fensterknöpfe setzen ([#621](https://github.com/JanTristanH/harzer-wander-buddy/issues/621)) ([5ff9647](https://github.com/JanTristanH/harzer-wander-buddy/commit/5ff96473e6eb2922f8084b311f9e25321b794ac2))
+
 ## [2.13.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.12.0...app-v2.13.0) (2026-12-29)
 
 

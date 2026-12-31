@@ -34,7 +34,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Polyline } from 'react-native-svg';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { getTourCreator, normalizeUserId } from '@/lib/tour-creator';
 import { formatTourElevation } from '@/lib/tour-elevation';

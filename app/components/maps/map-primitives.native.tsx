@@ -10,7 +10,7 @@ import { appendOnlyMarkerStyle } from '@/lib/append-only-markers';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/components/maps/offline-map-context';
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
 import { MapSchemeContext, useMapScheme } from '@/hooks/use-map-scheme';

@@ -1,6 +1,6 @@
 {
   "name": "hwb",
-  "version": "3.10.2",
+  "version": "4.0.0",
   "description": "A simple CAP project.",
   "repository": "<Add your repository here>",
   "license": "UNLICENSED",
@@ -39,7 +39,6 @@
     "deploy": "cds deploy",
     "deploy:sqlite": "node util/deploySqlite.js",
     "deploy:postgres": "NODE_ENV=production CDS_ENV=production node util/deployProduction.js",
-    "watch-frontendhwb": "cds watch --open frontendhwb/webapp/index.html?sap-ui-xx-viewCache=false",
     "download-csv-exports": "node util/downloadCsvExports.js",
     "watch:basic": "node util/prepareLocalDatabase.js && cds watch --profile dev-basic",
     "start:basic": "node util/prepareLocalDatabase.js && cds serve --profile dev-basic",

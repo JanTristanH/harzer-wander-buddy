@@ -24,6 +24,7 @@ import {
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
 import { queryClient } from '@/lib/query-client';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
+import { isAuthCallback, isUnconfirmedDomain, nativeRedirects } from '@/lib/auth-redirect';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
 import { requestGoogleCredential } from '@/lib/google-sign-in';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
@@ -31,10 +32,13 @@ import { usePendingProfile, type PendingProfile } from '@/lib/pending-profile';
 import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
 import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
-import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
+import { exchangeAuthCode, getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
 const SCOPE_PROFILE_WAIT_MS = 5_000;
 const CONFIRMATION_COOLDOWN_MS = 90_000;
+/** Supabase renews a token that expires within this time before it hands out the session. */
+const TOKEN_RENEWAL_MARGIN_S = 90;
+const START_RETRY_MS = 15_000;
 function emailRequestError(code: string | undefined, fallback: string) {
   if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
     return 'Zu viele Anfragen. Bitte warte einen Moment und versuche es dann noch einmal.';
@@ -57,6 +61,8 @@ export type AuthContextValue = {
   hasCompletedOnboarding: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** Set while the app cannot start because it could not load the account yet. */
+  retryStart?: (() => void) | null;
   authError: string | null;
   configError: string | null;
   login: (username?: string, password?: string) => Promise<void>;
@@ -268,6 +274,29 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
   const [currentUserProfile, setProfile] = useState<CurrentUserProfileData | null>(null);
   const [isLoading, setLoading] = useState(true);
+  const live = useRef<Session | null>(null);
+  const liveProfile = useRef<CurrentUserProfileData | null>(null);
+  const [startFailed, setStartFailed] = useState(false);
+  const [startAttempt, setStartAttempt] = useState(0);
+  // Without any profile the app cannot tell a new account from an existing one, so the start waits for it.
+  const started = useRef(false);
+  const signingIn = useRef(false);
+  const finishStart = useCallback(() => {
+    started.current = true;
+    signingIn.current = false;
+    setStartFailed(false);
+    setLoading(false);
+  }, []);
+  const finishLoading = useCallback(() => {
+    if (!started.current && live.current && !liveProfile.current) setStartFailed(true);
+    else finishStart();
+  }, [finishStart]);
+  const retryStart = useCallback(() => { setStartFailed(false); setStartAttempt(attempt => attempt + 1); }, []);
+  useEffect(() => {
+    if (!startFailed) return;
+    const timer = setTimeout(retryStart, START_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [retryStart, startFailed]);
   const [busy, setBusy] = useState(false);
   const actionPending = useRef(false);
   const [authError, setError] = useState<string | null>(null);
@@ -279,8 +308,6 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     setPendingConfirmation(null);
   }, []);
   const [passwordRecovery, setRecovery] = useState(false);
-  const live = useRef<Session | null>(null);
-  const liveProfile = useRef<CurrentUserProfileData | null>(null);
   // Source ID of an offline-queue migration that failed; retried on the next profile load.
   const pendingMigrationFrom = useRef<string | null>(null);
   const offline = useRef(isOffline); offline.current = isOffline;
@@ -295,9 +322,11 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const profileReloads = useRef(0);
   const missing = getMissingConfig();
   const configError = missing.length ? `Anmeldung konfigurieren: ${missing.join(', ')}` : null;
-  const redirectUri = Platform.OS === 'web'
-    ? `${typeof window !== 'undefined' ? window.location.origin : ''}${Constants.expoConfig?.experiments?.baseUrl || ''}/auth/callback`
-    : AuthSession.makeRedirectUri({ scheme: 'harzerwanderbuddyapp', path: 'auth/callback' });
+  const native = Platform.OS === 'web' ? null
+    : nativeRedirects(AuthSession.makeRedirectUri({ scheme: 'harzerwanderbuddyapp', path: 'auth/callback' }), appConfig.backendUrl);
+  const schemeUri = native?.scheme;
+  const redirectUri = native?.email
+    ?? `${typeof window !== 'undefined' ? window.location.origin : ''}${Constants.expoConfig?.experiments?.baseUrl || ''}/auth/callback`;
   const clearCaches = useCallback(async () => {
     clearVerifiedAuthScopes();
     try {
@@ -336,9 +365,16 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     profileRequests.current.set(accessToken, entry);
     return { profile: await entry.promise, bindingSeq: entry.startedSeq };
   }, []);
-  const applySession = useCallback(async (next: Session | null, tokenRefresh = false) => {
+  /** Signing in is a start as well: a weak signal must not send an existing account to the onboarding. */
+  const beginSignIn = useCallback((next: Session) => {
+    if (signedOut.current || !started.current || live.current?.user.id === next.user.id) return;
+    started.current = false;
+    signingIn.current = true;
+  }, []);
+  const applySession = useCallback(async (next: Session | null, { tokenRefresh = false, stored = false } = {}) => {
     if (next && signedOut.current) return;
     const turn = ++revision.current;
+    if (next && !stored) beginSignIn(next);
     const owner = next ? `${appConfig.supabaseUrl}|${next.user.id}` : '';
     const previous = await authStorage.getItem(CACHE_OWNER_KEY);
     if (turn !== revision.current) return;
@@ -360,13 +396,13 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       clearVerifiedAuthScopes();
       setSession(null);
       setProfile(null);
-      setLoading(false);
+      finishStart();
       return;
     }
-    const stored = await authStorage.getItem(profileKey(next.user.id));
+    const storedProfile = await authStorage.getItem(profileKey(next.user.id));
     if (turn !== revision.current) return;
     // Older versions stored the profile directly, without a freshness timestamp.
-    const snapshot = stored ? JSON.parse(stored) : null;
+    const snapshot = storedProfile ? JSON.parse(storedProfile) : null;
     const cached: CurrentUserProfileData | null = snapshot?.profile ?? snapshot;
     // Resume an interrupted offline-queue migration before any queue for this profile opens.
     await migrateOfflineQueues(null, null).catch(() => undefined);
@@ -375,12 +411,19 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     // refresh for an already loaded account can keep using its cached status.
     const continuing = tokenRefresh && live.current?.user.id === next.user.id && !!liveProfile.current;
     const canUseCache = cached && (continuing || cached.onboardingCompleted === true);
-    setLoading(!offline.current && !canUseCache);
+    // A session read from this device opens the app at once, but never decides anything the server has to
+    // confirm: its token may have expired, and the caller checks it right afterwards.
+    // Losing the connection right after signing in keeps waiting for the account, too.
+    const openOffline = offline.current && !signingIn.current;
+    if (openOffline || canUseCache) finishStart();
+    else if (!stored || signingIn.current) setLoading(true);
     live.current = next;
-    liveProfile.current = cached;
+    // At the start, an unfinished profile from this device has to be confirmed before it opens the onboarding.
+    liveProfile.current = !started.current && !openOffline && !canUseCache ? null : cached;
     setSession(next);
     setProfile(cached);
-    if (offline.current || (canUseCache && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
+    if (offline.current) finishLoading();
+    if (stored || offline.current || (canUseCache && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
     const reloads = profileReloads.current;
     try {
       const { profile, bindingSeq } = await fetchVerifiedProfile(next.access_token);
@@ -412,8 +455,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
         await authStorage.removeItem(profileKey(next.user.id));
         await getSupabase().auth.signOut({ scope: 'local' });
       }
-    } finally { if (turn === revision.current) setLoading(false); }
-  }, [bindSessionEtagScope, clearCaches, fetchVerifiedProfile]);
+    } finally { if (turn === revision.current) finishLoading(); }
+  }, [beginSignIn, bindSessionEtagScope, clearCaches, fetchVerifiedProfile, finishLoading, finishStart]);
   const run = useCallback(async (action: () => Promise<void>) => {
     if (actionPending.current) return;
     actionPending.current = true; setBusy(true); setError(null); setNotice(null);
@@ -423,8 +466,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const callback = useCallback(async (url: string) => {
     try {
       const target = new URL(url);
-      const expected = new URL(redirectUri);
-      if (target.protocol !== expected.protocol || target.host !== expected.host || target.pathname !== expected.pathname) return false;
+      if (!isAuthCallback(target, schemeUri ? [redirectUri, schemeUri] : [redirectUri])) return false;
       if (target.searchParams.has('error')) { setError('Anmeldung wurde abgebrochen oder der Link ist abgelaufen.'); return false; }
       const code = target.searchParams.get('code');
       if (!code) return false;
@@ -432,47 +474,72 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       if (existing) return await existing;
       const exchange = (async () => {
       signedOut.current = false;
-      const { data, error } = await getSupabase().auth.exchangeCodeForSession(code);
+      const { data, error } = await exchangeAuthCode(code);
       if (Platform.OS === 'web') window.history.replaceState({}, '', target.pathname);
       if (error) { setError('Der Anmeldelink ist abgelaufen oder gehört zu einem anderen Gerät. Bitte neu anfordern.'); return false; }
+      // A foreign link may have left an error before the right one arrived.
+      setError(null);
       await applySession(data.session); return true;
       })();
       exchanges.current.set(code, exchange);
       return await exchange;
     } catch { setError('Anmeldelink konnte nicht verarbeitet werden. Bitte erneut anfordern.'); return false; }
-  }, [redirectUri, applySession]);
+  }, [redirectUri, schemeUri, applySession]);
   useEffect(() => {
     if (isRestoringQueries) return;
-    if (configError) { void clearCaches(); setLoading(false); return; }
+    if (configError) { void clearCaches(); finishStart(); return; }
     let active = true;
+    setStartFailed(false);
     const failRestore = () => {
-      if (active) { setError('Sitzung konnte nicht geladen werden.'); setLoading(false); }
+      if (active) { setError('Sitzung konnte nicht geladen werden.'); finishStart(); }
+    };
+
+    const readStoredSession = async () => {
+      const raw = await authStorage.getItem(supabaseStorageKey);
+      const stored = raw ? JSON.parse(raw) as Session : null;
+      return stored?.user?.id && stored.access_token && stored.refresh_token ? stored : null;
     };
 
     if (isOffline) {
       // Initializing the SDK can refresh an expired token. Use local storage until
       // reachability is confirmed, then let Supabase revalidate the session.
-      void authStorage.getItem(supabaseStorageKey).then(raw => {
-        if (!active) return;
-        const cached = raw ? JSON.parse(raw) as Session : null;
-        return applySession(cached?.user?.id && cached.access_token && cached.refresh_token ? cached : null);
-      }).catch(failRestore);
+      void readStoredSession().then(stored => active ? applySession(stored, { stored: true }) : undefined).catch(failRestore);
       return () => { active = false; };
     }
 
     const supabase = getSupabase();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
-      if (event === 'INITIAL_SESSION' || appleSignIn.current) return;
+      if (event === 'INITIAL_SESSION') return;
+      // Recorded at once: the connection can drop before the session is applied.
+      if (next) beginSignIn(next);
+      if (appleSignIn.current) return;
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       // Leave the SDK's auth lock before making async auth calls.
-      setTimeout(() => { if (active) void applySession(next, event === 'TOKEN_REFRESHED').catch(failRestore); }, 0);
+      setTimeout(() => { if (active) void applySession(next, { tokenRefresh: event === 'TOKEN_REFRESHED' }).catch(failRestore); }, 0);
     });
     // Apply the initial session only once. Subsequent events cover sign-ins and refreshes.
-    const initialRevision = revision.current;
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (active && revision.current === initialRevision && !error) return applySession(data.session);
-      if (error) failRestore();
-    }).catch(failRestore);
+    const restore = async () => {
+      let turn = revision.current;
+      // Android reports a weak signal as online, and renewing an expired token can then take half a minute.
+      // Open the app with the stored session first and let Supabase confirm it in the background.
+      if (!live.current) {
+        const stored = await readStoredSession().catch(() => null);
+        if (!active) return;
+        // A token that is still valid is confirmed without a request.
+        if (stored && revision.current === turn && (stored.expires_at || 0) < Date.now() / 1000 + TOKEN_RENEWAL_MARGIN_S) {
+          const applied = applySession(stored, { stored: true });
+          turn = revision.current;
+          await applied;
+        }
+      }
+      const { data, error } = await supabase.auth.getSession();
+      if (!active || revision.current !== turn) return;
+      if (!error) await applySession(data.session);
+      // Only the connection failed: a rejected session is removed without an error. Auto refresh tries again.
+      else if (live.current) finishLoading();
+      else failRestore();
+    };
+    void restore().catch(failRestore);
     const refresh = (state: string | null | undefined) => {
       if (state === 'active' && !offline.current) void supabase.auth.startAutoRefresh();
       else void supabase.auth.stopAutoRefresh();
@@ -485,7 +552,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       appState.remove();
       void supabase.auth.stopAutoRefresh();
     };
-  }, [isRestoringQueries, isOffline, configError, applySession, clearCaches]);
+  }, [isRestoringQueries, isOffline, configError, applySession, beginSignIn, clearCaches, finishLoading, finishStart, startAttempt]);
   useEffect(() => {
     void clearLegacyAuthStorage().catch(() => setError('Alte Anmeldung konnte nicht entfernt werden.'));
     const links = Linking.addEventListener('url', ({ url }) => { void callback(url); });
@@ -562,15 +629,19 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const logout = useCallback(async ({ discardOfflineData = false }: LogoutOptions = {}) => {
     const old = live.current;
     signedOut.current = true;
-    live.current = null; liveProfile.current = null; ++revision.current; setLoading(false); setSession(null); setProfile(null); setRecovery(false);
+    live.current = null; liveProfile.current = null; ++revision.current; finishStart(); setSession(null); setProfile(null); setRecovery(false);
     const revokeSession = async () => {
       try {
+        // Signing out waits for a running renewal. Without the stored session its result is discarded, and
+        // closing the app meanwhile cannot bring the account back.
+        if (old && (old.expires_at || 0) <= Date.now() / 1000) await authStorage.removeItem(supabaseStorageKey);
         if (!offline.current) {
           const { error } = await getSupabase().auth.signOut({ scope: 'local' });
           if (error) setError('Abmeldung beim Anmeldedienst fehlgeschlagen. Bitte erneut versuchen.');
         }
       } finally {
-        await authStorage.removeItem(supabaseStorageKey);
+        // Someone may already have signed in again.
+        if (signedOut.current) await authStorage.removeItem(supabaseStorageKey);
       }
     };
     const results = await Promise.allSettled([
@@ -586,7 +657,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     issuedAt: null, expiresIn: session?.expires_in ?? null, sessionMode: isOffline ? 'offline_grace' : 'online',
     isOffline, canPerformWrites: !!session && !isOffline && (session.expires_at || 0) > Date.now() / 1000,
     currentUserProfile, hasCompletedOnboarding: currentUserProfile?.onboardingCompleted ?? false,
-    isAuthenticated: !!session, isLoading: isLoading || busy, clearAuthFeedback, authError, authNotice, configError, passwordRecovery,
+    isAuthenticated: !!session, isLoading: isLoading || busy, retryStart: startFailed ? retryStart : null, clearAuthFeedback, authError, authNotice, configError, passwordRecovery,
     login: (email = '', password = '') => run(async () => {
       signedOut.current = false;
       const { error } = await getSupabase().auth.signInWithPassword({ email, password });
@@ -655,13 +726,16 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
           return;
         }
       }
-      const { data, error } = await getSupabase().auth.signInWithOAuth({ provider: provider as Provider,
-        options: { redirectTo: redirectUri, skipBrowserRedirect: Platform.OS !== 'web' } });
-      if (error) throw error;
-      if (Platform.OS !== 'web' && data.url) {
-        const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUri);
-        if (result.type === 'success') await callback(result.url);
-      }
+      const openBrowser = async (redirectTo: string) => {
+        const { data, error } = await getSupabase().auth.signInWithOAuth({ provider: provider as Provider,
+          options: { redirectTo, skipBrowserRedirect: Platform.OS !== 'web' } });
+        if (error) throw error;
+        return Platform.OS !== 'web' && data.url
+          ? WebBrowser.openAuthSessionAsync(data.url, redirectTo, { preferUniversalLinks: true }) : null;
+      };
+      let result = await openBrowser(native?.browser ?? redirectUri);
+      if (native && isUnconfirmedDomain(result)) result = await openBrowser(native.scheme);
+      if (result?.type === 'success') await callback(result.url);
     }),
     completeWebRedirectAuth: () => Platform.OS === 'web' ? callback(window.location.href) : Promise.resolve(false),
     getValidAccessToken, preloadCurrentUserProfile,

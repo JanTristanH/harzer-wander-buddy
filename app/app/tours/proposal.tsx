@@ -3,7 +3,7 @@ import { useTheme } from '@/hooks/use-theme';
 import React from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { SuggestionResults } from "@/components/suggestion-results";
 import { PlannerButton } from "@/components/tour-planner-ui";
 import { SignInRequiredScreen } from "@/components/auth-locked-state";

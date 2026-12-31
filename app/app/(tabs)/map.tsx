@@ -41,7 +41,7 @@ import {
   View,
   type TextInputInstance,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { MapSelectionSheet } from '@/components/map-selection-sheet';
@@ -93,7 +93,7 @@ import {
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
 import { queryKeys, useGuestMapDataQuery, useMapDataQuery, useStampDetailQuery } from '@/lib/queries';
 import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
-import { FLOATING_BAR_MAX_WIDTH, getAppleLogoMapPadding, getDuoMapColumn, getMapSheetBottomOffset, webCenteredBar } from '@/lib/tab-bar-layout';
+import { FLOATING_BAR_MAX_WIDTH, getAppleLogoMapPadding, getDuoMapColumn, getMapSheetBottomOffset, getPadMapColumn, webCenteredBar } from '@/lib/tab-bar-layout';
 
 type MarkerKind = MapStamp['kind'] | MapParkingSpot['kind'];
 
@@ -189,6 +189,8 @@ const NORTH_HEADING_EPSILON = 2;
 const FLAT_PITCH_EPSILON = 2;
 const PROGRAMMATIC_SELECTION_MOVE_SUPPRESS_MS = 420;
 const PROGRAMMATIC_AUTOZOOM_SUPPRESS_MS = 900;
+/** Longest wait for a camera move to settle. Moves that change nothing may never report an end. */
+const PROGRAMMATIC_MOVE_MAX_MS = 3000;
 const SHEET_COMPACT_CENTER_SHIFT_RATIO = 0.035;
 const SHEET_COMPACT_MIN_CENTER_SHIFT_DEGREES = 0.00012;
 const MARKER_ANCHOR = { x: 0.5, y: 1 };
@@ -769,6 +771,7 @@ export default function MapScreen() {
   const [topControlsHeight, setTopControlsHeight] = useState(MAP_TOP_CONTROLS_HEIGHT);
   const [nearestRouteMetrics, setNearestRouteMetrics] = useState<RouteMetrics | null>(null);
   const suppressSheetCompactUntilRef = useRef(0);
+  const cameraMoveUntilRef = useRef(0);
   const stampMarkerBuildDurationMsRef = useRef(0);
   const parkingMarkerBuildDurationMsRef = useRef(0);
   const longTaskCountRef = useRef(0);
@@ -785,6 +788,8 @@ export default function MapScreen() {
   const suppressSelectionSheetCompactionForProgrammaticMove = useCallback(
     (durationMs: number) => {
       suppressSheetCompactUntilRef.current = Date.now() + durationMs;
+      // A move across a large map can start late and outlast its duration; it ends when the region settles.
+      cameraMoveUntilRef.current = Date.now() + PROGRAMMATIC_MOVE_MAX_MS;
     },
     []
   );
@@ -1527,10 +1532,18 @@ export default function MapScreen() {
   }, [nearestCounterpart, nearestRouteMetrics]);
 
   const sheetBottomOffset = getMapSheetBottomOffset(insets.bottom, duoTabs);
+  // Wide iPad windows center everything in one column, like the tour editor.
+  const padColumn = Platform.OS === 'ios' && Platform.isPad
+    ? getPadMapColumn(windowWidth, insets.left, insets.right)
+    : undefined;
+  // Beside a centered sheet the zoom buttons keep their place if they fit.
+  const zoomFitsBesideSheet = padColumn != null && padColumn.left >= 16 + Design.touch + ZOOM_CONTROLS_GAP;
   const externalSheetHeight = selectedExternalPlace ? 136 : 0;
   const zoomControlsBottomOffset =
     sheetBottomOffset +
-    (selectedItem
+    (zoomFitsBesideSheet
+      ? ZOOM_CONTROLS_GAP
+      : selectedItem
       ? selectedSheetHeight + ZOOM_CONTROLS_GAP
       : externalSheetHeight > 0
         ? externalSheetHeight + ZOOM_CONTROLS_GAP
@@ -1542,13 +1555,14 @@ export default function MapScreen() {
       : error && !data
         ? sheetBottomOffset + errorBannerHeight + ZOOM_CONTROLS_GAP
         : undefined;
-  // Keep the search, popovers and selection on one side of the fold in a wide window.
-  const duoColumn = duoTabs
+  // Elsewhere keep the search, popovers and selection on one side of the fold in a wide window.
+  const mapColumn = padColumn ?? (duoTabs
     ? getDuoMapColumn(windowWidth, windowHeight, insets.left, insets.right)
-    : undefined;
-  const filterPopoverWidth = Math.min(300, duoColumn?.maxWidth ?? Math.max(windowWidth - 32, 0));
-  const filterPopoverRight = duoColumn
-    ? windowWidth - insets.left - 16 - duoColumn.maxWidth
+    : undefined);
+  const mapColumnLeft = padColumn?.left ?? 16;
+  const filterPopoverWidth = Math.min(300, mapColumn?.maxWidth ?? Math.max(windowWidth - 32, 0));
+  const filterPopoverRight = mapColumn
+    ? windowWidth - insets.left - mapColumnLeft - mapColumn.maxWidth
     : Math.max(insets.right + 16, Platform.OS === 'web' ? (windowWidth - FLOATING_BAR_MAX_WIDTH) / 2 : 0);
   const topOverlayContentOffset =
     insets.top + MAP_TOP_CONTROLS_TOP + topControlsHeight + MAP_TOP_CONTROLS_CLEARANCE;
@@ -2188,6 +2202,7 @@ export default function MapScreen() {
   }, [focusItemOnMap, isMapReady, parkingItems, parkingRequest, requestedParkingId]);
 
   const handleRegionChangeComplete = useCallback((nextRegion: Region) => {
+    cameraMoveUntilRef.current = 0;
     updateMapRegion(nextRegion);
     checkViewport(nextRegion);
     void syncMapOrientation();
@@ -2209,18 +2224,20 @@ export default function MapScreen() {
       return;
     }
 
-    if (Date.now() < suppressSheetCompactUntilRef.current) {
+    if (Date.now() < Math.max(suppressSheetCompactUntilRef.current, cameraMoveUntilRef.current)) {
       return;
     }
 
+    // Zooming in around a point beside the center moves the center too. As long as the new view stays
+    // inside the settled one, nobody panned the map away.
     const latitudeThreshold = Math.max(
       SHEET_COMPACT_MIN_CENTER_SHIFT_DEGREES,
       nextRegion.latitudeDelta * SHEET_COMPACT_CENTER_SHIFT_RATIO
-    );
+    ) + Math.max(0, regionRef.current.latitudeDelta - nextRegion.latitudeDelta) / 2;
     const longitudeThreshold = Math.max(
       SHEET_COMPACT_MIN_CENTER_SHIFT_DEGREES,
       nextRegion.longitudeDelta * SHEET_COMPACT_CENTER_SHIFT_RATIO
-    );
+    ) + Math.max(0, regionRef.current.longitudeDelta - nextRegion.longitudeDelta) / 2;
     const hasMeaningfulCenterShift =
       Math.abs(nextRegion.latitude - regionRef.current.latitude) > latitudeThreshold ||
       Math.abs(nextRegion.longitude - regionRef.current.longitude) > longitudeThreshold;
@@ -2366,7 +2383,7 @@ export default function MapScreen() {
     showOfflineSearchHint || searchQuery.trim().length > 0) ? (
     <View style={[styles.searchResultsPopover, Platform.OS !== 'web' && {
       // Android only scrolls inside the parent's bounds, so the list sits on the full-size overlay.
-      top: insets.top + MAP_TOP_CONTROLS_TOP + SEARCH_RESULTS_TOP, left: 16, right: undefined, width: searchBarWidth, zIndex: 1,
+      top: insets.top + MAP_TOP_CONTROLS_TOP + SEARCH_RESULTS_TOP, left: mapColumnLeft, right: undefined, width: searchBarWidth, zIndex: 1,
       maxHeight: Math.max(120, screenHeight - Math.max(sheetBottomOffset, keyboardHeight + 12) - insets.top - MAP_TOP_CONTROLS_TOP - SEARCH_RESULTS_TOP),
     }]}>
       <MapSearchResults>
@@ -2468,13 +2485,13 @@ export default function MapScreen() {
       </MapView>
       <MapStatusBarScrim mapView={mapView} />
 
-      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer, duoTabs && { left: insets.left, right: insets.right }]}>
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer, (duoTabs || padColumn) && { left: insets.left, right: insets.right }]}>
         <View
           pointerEvents="box-none"
           onLayout={({ nativeEvent }) => setTopControlsHeight(nativeEvent.layout.height)}
-          style={[styles.topControls, duoColumn, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
+          style={[styles.topControls, mapColumn, padColumn && styles.topControlsSingleRow, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
           testID="map-top-controls">
-          <View style={styles.primaryControlsRow} testID="map-primary-controls-row">
+          <View style={[styles.primaryControlsRow, padColumn && styles.primaryControlsSingleRow]} testID="map-primary-controls-row">
             <View style={styles.searchBarWrap} onLayout={({ nativeEvent }) => setSearchBarWidth(nativeEvent.layout.width)}>
               <View style={[styles.searchBar, glass.style]}>
                 {glass.background(styles.searchBar.borderRadius)}
@@ -2514,10 +2531,10 @@ export default function MapScreen() {
 
               {Platform.OS === 'web' ? searchResults : null}
             </View>
-            {isAuthenticated ? <GroupSelector glassBackground testID="map-header-group-selector" /> : null}
+            {isAuthenticated ? <GroupSelector glassBackground cornerRadius={padColumn && styles.filterButton.borderRadius} testID="map-header-group-selector" /> : null}
           </View>
 
-          <View style={styles.secondaryControlsRow} testID="map-secondary-controls-row">
+          <View style={[styles.secondaryControlsRow, padColumn && styles.secondaryControlsSingleRow]} testID="map-secondary-controls-row">
             {badgeGoalId ? (
               <Pressable
                 accessibilityRole="button"
@@ -2548,7 +2565,7 @@ export default function MapScreen() {
               accessibilityLabel={activeFilterCount ? `Kartenfilter öffnen, ${activeFilterCount} Filter aktiv` : 'Kartenfilter öffnen'}
               accessibilityState={{ expanded: isFilterOpen }}
               onPress={() => setIsFilterOpen(true)}
-              style={({ pressed }) => [styles.filterButton, glass.style, pressed && styles.pressed]}>
+              style={({ pressed }) => [styles.filterButton, padColumn && styles.filterButtonSingleRow, glass.style, pressed && styles.pressed]}>
               {glass.background(styles.filterButton.borderRadius)}
               <Feather color={colors.app.text} name="sliders" size={14} />
               <Text style={styles.filterButtonLabel}>Filter</Text>
@@ -2605,7 +2622,7 @@ export default function MapScreen() {
 
         {selectedItem ? (
           <MapSelectionSheet
-            maxWidth={duoColumn?.maxWidth}
+            column={mapColumn}
             bottomOffset={sheetBottomOffset}
             mode={selectionSheetMode}
             item={{
@@ -2660,7 +2677,7 @@ export default function MapScreen() {
           />
         ) : null}
         {!selectedItem && selectedExternalPlace ? (
-          <View style={[styles.externalPlaceSheet, duoColumn, { bottom: sheetBottomOffset }]}>
+          <View style={[styles.externalPlaceSheet, mapColumn, { bottom: sheetBottomOffset }]}>
             <Text numberOfLines={1} style={styles.externalPlaceTitle}>
               {selectedExternalPlace.name}
             </Text>
@@ -2676,7 +2693,7 @@ export default function MapScreen() {
         ) : null}
 
         {showEmptyViewport ? (
-          <View style={[styles.emptyBanner, { bottom: zoomControlsBottomOffset }]}>
+          <View style={[styles.emptyBanner, padColumn, padColumn && styles.emptyBannerCentered, { bottom: zoomControlsBottomOffset }]}>
             <Text accessibilityLiveRegion="polite" style={styles.emptyBannerText}>
               Keine Kartenpunkte in diesem Ausschnitt
             </Text>
@@ -2694,7 +2711,7 @@ export default function MapScreen() {
         {error && !data ? (
           <View
             onLayout={(event) => setErrorBannerHeight(event.nativeEvent.layout.height)}
-            style={[styles.mapBanner, { bottom: sheetBottomOffset }]}>
+            style={[styles.mapBanner, padColumn, { bottom: sheetBottomOffset }]}>
             <Text style={styles.mapBannerTitle}>Karte konnte nicht geladen werden</Text>
             <Text style={styles.errorBannerBody}>{error.message}</Text>
           </View>
@@ -2899,6 +2916,11 @@ const useStyles = themedStyles((colors) => ({
     shadowOffset: { width: 0, height: 3 },
     elevation: 3,
   },
+  emptyBannerCentered: {
+    // Centers the compact banner inside the 696-point column.
+    marginLeft: 168,
+    maxWidth: 360,
+  },
   emptyBannerText: {
     flex: 1,
     color: colors.app.textMuted,
@@ -2978,6 +3000,28 @@ const useStyles = themedStyles((colors) => ({
     right: 16,
     ...webCenteredBar,
     gap: 10,
+  },
+  // A badge goal can wrap to a second row; the search then takes the full first row.
+  topControlsSingleRow: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  primaryControlsSingleRow: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 420,
+  },
+  // There is room for the whole label with large text.
+  filterButtonSingleRow: {
+    width: 'auto',
+    minWidth: 92,
+  },
+  secondaryControlsSingleRow: {
+    alignSelf: 'center',
+    maxWidth: '100%',
   },
   primaryControlsRow: {
     // Search results open over the map view and filter buttons below.

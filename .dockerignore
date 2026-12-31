@@ -10,7 +10,6 @@
 **/npm-debug.log*
 **/db/data
 **/db/doNotDeploy-data
-**/app/frontendhwb/dist
 **/.expo
 **/coverage
 app/android

@@ -18,4 +18,17 @@ module.exports = defineConfig([
       'react-hooks/set-state-in-effect': 'off',
     },
   },
+  {
+    // The library alone ignores the window controls on iPad, which then cover the back button.
+    files: ['app/**', 'components/**', 'hooks/**', 'lib/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{
+          name: 'react-native-safe-area-context',
+          importNames: ['SafeAreaView', 'useSafeAreaInsets'],
+          message: "Import it from '@/components/safe-area'.",
+        }],
+      }],
+    },
+  },
 ]);

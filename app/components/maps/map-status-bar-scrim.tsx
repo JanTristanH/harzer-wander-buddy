@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 import { useMapScheme } from '@/hooks/use-map-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import type { MapViewChoice } from '@/lib/map-view-preference';
