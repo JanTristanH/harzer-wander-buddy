@@ -1,3 +1,4 @@
+const { addAbortListener } = require('node:events');
 const { regularStampKeys, indexTourStampProgress, summarizeTourStamps } = require('./tour-stamp-counts');
 const { primaryVisits, primaryBookletIds, otherBookletVisitIds, resolveGroupMembers, visibleGroupMemberIds,
   groupBookletVisits } = require('./stamp-booklets');
@@ -22,6 +23,7 @@ const { createTourPreview, parseRouteCoordinates } = require('./tour-preview');
 const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = require('./tour-elevation');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
+const { brouterUrl, fetchBRouterRoute, routeElevations } = require('./brouter');
 const { GoogleMapsBudgetExceeded, GoogleMapsUnavailable, configuredLimit, googleMapsApiKey, readGoogleMapsJson,
   reserveGoogleMapsRequest } = require('./google-maps-budget');
 
@@ -1304,12 +1306,12 @@ async function loadRouteGraph(db) {
 }
 
 // Direct drives between two parking spots for one search: stored ones, or
-// calculated by Google.
+// calculated on demand.
 function createDirectDrives(db, edges) {
   const budget = createRouteBudget();
   budget.limit = Math.min(budget.limit, MAX_DIRECT_DRIVES_PER_SEARCH);
   const rows = new Map();
-  // Only waiting for Google counts, not the route search between the requests.
+  // Count the time spent waiting for routing requests.
   let waited = 0;
   let waiting = 0;
   let waitingSince = 0;
@@ -1471,7 +1473,7 @@ async function getRouteToStampFromPosition(req) {
     try {
       elevationResult = await addElevationProfileToTravelTime({
         positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
-      });
+      }, resolvedRoute[routeElevations]);
     } catch (error) {
       // The route is still useful without elevation, so it is returned either way.
       if (!(error instanceof GoogleMapsBudgetExceeded)) {
@@ -1700,6 +1702,7 @@ async function processTravelTimes(nearestNeighborsCount, processor, routeBudget)
 
 async function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
   const result = [];
+  const elevationsByRow = new Map();
   for (const neighbor of neighborPois) {
     if (!hasRouteBudget(routeBudget)) break;
     if (!neighbor) {
@@ -1725,7 +1728,7 @@ async function getTravelTimes(box, neighborPois, travelMode, routeBudget = creat
     try {
       const route = oRoute?.routes?.[0];
       if (route) {
-        result.push({
+        const row = {
           ID: uuidv4(),
           fromPoi: box.ID,
           // In the neighbour views ID is the starting point.
@@ -1735,7 +1738,9 @@ async function getTravelTimes(box, neighborPois, travelMode, routeBudget = creat
           travelMode,
           //Waypoint Route
           positionString: mapPolyLineToPositionString(route.polyline.geoJsonLinestring.coordinates)
-        });
+        };
+        result.push(row);
+        if (route[routeElevations]) elevationsByRow.set(row, route[routeElevations]);
       } else if (oRoute) {
         console.error(`No route found from ${box.ID} to ${neighbor.NeighborsID || neighbor.ID}`);
       }
@@ -1745,8 +1750,7 @@ async function getTravelTimes(box, neighborPois, travelMode, routeBudget = creat
   }
   if (travelMode != "walk") return result;
   try {
-    // TODO test
-    return await Promise.all(result.map(route => addElevationProfileToTravelTime(route).catch(error => {
+    return await Promise.all(result.map(route => addElevationProfileToTravelTime(route, elevationsByRow.get(route)).catch(error => {
       if (error instanceof GoogleMapsBudgetExceeded) return route;
       throw error;
     })));
@@ -1767,28 +1771,96 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
   if (!pointA || !pointB) {
     throw new Error("Point A or B is missing");
   }
-  const apiKey = googleMapsApiKey('Routes API');
-  if (!consumeRouteBudget(routeBudget)) {
-    return null;
-  }
+  if (!consumeRouteBudget(routeBudget)) return null;
+
+  const signal = timeout ? AbortSignal.timeout(timeout) : undefined;
+  const mode = travelMode.toLowerCase();
+  const walk = mode === 'walk';
+  const points = [pointA, pointB].map(({ longitude, latitude }) => [Number(longitude), Number(latitude)]);
+  let baseUrl;
   try {
-    await reserveGoogleMapsRequest('computeRoutesEssentials');
+    if (routeBudget.useBRouter) baseUrl = brouterUrl();
+  } catch (error) {
+    routeBudget.useBRouter = false;
+    console.warn('[brouter]', error.message);
+  }
+
+  const getBRouter = async (waypoints, offroad) => {
+    const route = await fetchBRouterRoute(baseUrl, waypoints, { walk, offroad, signal });
+    const coordinates = route?.polyline.geoJsonLinestring.coordinates;
+    if (!walk && coordinates && ![coordinates[0], coordinates.at(-1)].every(([lon, lat], index) =>
+      distanceInMeters(lat, lon, points[index][1], points[index][0]) <= 200)) return null;
+    return route;
+  };
+
+  let tryGoogleWaypoints = false;
+  let result;
+  if (baseUrl && (walk || mode === 'drive')) {
+    try {
+      const route = await getBRouter(points) || (!walk && !signal?.aborted && await getBRouter(points, true));
+      if (route) result = { routes: [route] };
+      else {
+        console.info('[brouter] No usable route.');
+        tryGoogleWaypoints = !walk;
+      }
+      routeBudget.brouterFailures = 0;
+    } catch (error) {
+      // Do not wait for an unreachable BRouter again for every remaining route.
+      routeBudget.brouterFailures += 1;
+      if (routeBudget.brouterFailures >= MAX_ROUTE_FAILURES) routeBudget.useBRouter = false;
+      console.warn('[brouter] Route failed:', error.message);
+    }
+  }
+
+  if (!result && !signal?.aborted) {
+    result = await calculateGoogleRoute(pointA, pointB, travelMode, routeBudget, signal);
+    const line = result?.routes?.[0]?.polyline?.geoJsonLinestring?.coordinates;
+    if (tryGoogleWaypoints && !signal?.aborted && Array.isArray(line) && line.length >= 2 && line.every(point =>
+      Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))) {
+      const first = line[0];
+      const last = line.at(-1);
+      const middle = line.length > 2 ? line[Math.floor(line.length / 2)]
+        : first.map((value, index) => (value + last[index]) / 2);
+      try {
+        const route = await getBRouter([first, middle, last], true);
+        if (route) result = { routes: [route] };
+        else console.info('[brouter] No usable route via Google waypoints.');
+      } catch (error) {
+        console.warn('[brouter] Route via Google waypoints failed:', error.message);
+      }
+    }
+  }
+
+  if (walk) {
+    for (const route of result?.routes || []) {
+      route.duration = `${estimateWalkingDurationSeconds(Number(route.distanceMeters))}s`;
+    }
+  }
+  return result ?? null;
+}
+
+async function calculateGoogleRoute(pointA, pointB, travelMode, routeBudget, signal) {
+  if (!hasGoogleRouteBudget(routeBudget)) return null;
+  const apiKey = googleMapsApiKey('Routes API');
+  let deadlineListener;
+  try {
+    const reservation = reserveGoogleMapsRequest('computeRoutesEssentials');
+    if (signal) {
+      // The budget database can also take longer than the time left for this route.
+      const deadline = new Promise(resolve => { deadlineListener = addAbortListener(signal, resolve); });
+      await Promise.race([reservation, deadline]);
+    } else {
+      await reservation;
+    }
   } catch (error) {
     if (!(error instanceof GoogleMapsBudgetExceeded)) throw error;
     routeBudget.monthlyLimitReached = true;
     routeBudget.failure = error;
     return null;
+  } finally {
+    deadlineListener?.[Symbol.dispose]();
   }
-  // return {
-  //   "routes": [
-  //     {
-  //       "duration": "5",
-  //       "distanceMeters": "5",
-  //       polyline: {
-  //         geoJsonLinestring: { coordinates: [["10.467539999999985;51.78544" ]]}
-  //       }
-  //     }]
-  // };
+  if (signal?.aborted) return null;
 
   let body = {
     "origin": {
@@ -1841,13 +1913,15 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
     },
     "body": JSON.stringify(body),
     "method": "POST",
-    signal: timeout ? AbortSignal.timeout(timeout) : undefined
+    signal
   }));
 }
 
 function createRouteBudget() {
   return {
     requests: 0,
+    useBRouter: Boolean(process.env.BROUTER_URL?.trim()),
+    brouterFailures: 0,
     limit: configuredLimit('MAX_REQUESTS_PER_CALL', 1000),
     monthlyLimitReached: false,
     // Last Google failure, for callers that need the route.
@@ -1858,8 +1932,12 @@ function createRouteBudget() {
 }
 
 function hasRouteBudget(routeBudget) {
+  return routeBudget.requests < routeBudget.limit && (routeBudget.useBRouter || hasGoogleRouteBudget(routeBudget));
+}
+
+function hasGoogleRouteBudget(routeBudget) {
   return !routeBudget.monthlyLimitReached && !routeBudget.failure?.misconfigured
-    && routeBudget.failures < MAX_ROUTE_FAILURES && routeBudget.requests < routeBudget.limit;
+    && routeBudget.failures < MAX_ROUTE_FAILURES;
 }
 
 function consumeRouteBudget(routeBudget) {
@@ -1898,41 +1976,21 @@ async function addElevationToAllTravelTimes(req) {
   return `Updated ${aResults.length} TravelTimes; Max 250${failure ? `. ${failure.message}` : ''}`;
 }
 
-async function addElevationProfileToTravelTime(oTravelTime) {
-  const apiKey = googleMapsApiKey('Elevation API');
-  await reserveGoogleMapsRequest('elevation');
-  let aLocations = oTravelTime.positionString.split(";0;");
-  aLocations.pop();
-  // map from  "<longitude>;<latitude>" to lat lng
-  aLocations = aLocations.map(location => location.split(";").reverse().join(","));
+function sampleElevationPoints(points) {
+  const step = Math.max(1, Math.ceil(points.length / 128));
+  return points.filter((_, index) => index % step === 0);
+}
 
-  // keep a max of 512 locations
-  // sort out inner points
-  const maxLocations = 128;
-  if (aLocations.length > maxLocations) {
-    let aNewLocations = [];
-    for (let i = 0; i < aLocations.length; i += Math.ceil(aLocations.length / maxLocations)) {
-      aNewLocations.push(aLocations[i]);
-    }
-    aLocations = aNewLocations
-  }
+async function addElevationProfileToTravelTime(oTravelTime, elevations) {
+  const samples = elevations ? sampleElevationPoints(elevations) : await fetchGoogleElevations(oTravelTime.positionString);
+  if (!samples.length) return oTravelTime;
 
-  const j = await readGoogleMapsJson('Elevation API', () =>
-    fetch(`https://maps.googleapis.com/maps/api/elevation/json?locations=${aLocations.join("|")}&key=${apiKey}`));
-  // This API reports errors with HTTP 200.
-  if (j.status != "OK") throw new GoogleMapsUnavailable('Elevation API', j.status, j.status === 'REQUEST_DENIED');
-  if (j.results.length == 0) return oTravelTime;
-
-  // determine max and min elevation as well as the total elevation gain and loss
-  let lastElevation = j.results[0].elevation;
-  let maxElevation = j.results[0].elevation;
-  let minElevation = j.results[0].elevation;
+  let lastElevation = samples[0];
+  let maxElevation = samples[0];
+  let minElevation = samples[0];
   let elevationGain = 0;
   let elevationLoss = 0;
-  let elevationProfile = [];
-  j.results.forEach(location => {
-    elevationProfile.push(location.elevation);
-    let elevation = location.elevation;
+  samples.forEach(elevation => {
     if (elevation > maxElevation) {
       maxElevation = elevation;
     }
@@ -1954,8 +2012,24 @@ async function addElevationProfileToTravelTime(oTravelTime) {
   oTravelTime.elevationLoss = elevationLoss;
   oTravelTime.maxElevation = maxElevation;
   oTravelTime.minElevation = minElevation;
-  oTravelTime.elevationProfile = elevationProfile.join(";");
+  oTravelTime.elevationProfile = samples.join(";");
   return oTravelTime;
+}
+
+async function fetchGoogleElevations(positionString) {
+  const apiKey = googleMapsApiKey('Elevation API');
+  await reserveGoogleMapsRequest('elevation');
+  const locations = positionString.split(';0;');
+  locations.pop();
+  const sampled = sampleElevationPoints(locations).map(location => location.split(';').reverse().join(','));
+
+  const result = await readGoogleMapsJson('Elevation API', () =>
+    fetch(`https://maps.googleapis.com/maps/api/elevation/json?locations=${sampled.join('|')}&key=${apiKey}`));
+  // This API reports errors with HTTP 200.
+  if (result.status !== 'OK') {
+    throw new GoogleMapsUnavailable('Elevation API', result.status, result.status === 'REQUEST_DENIED');
+  }
+  return result.results.map(location => location.elevation);
 }
 
 function normalizePlaceSearchQuery(value) {

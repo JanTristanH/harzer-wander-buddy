@@ -316,14 +316,14 @@ Die Suche liefert `{ results, searchLimited }`. `maxDuration` ist das
 Zeitbudget in Sekunden inklusive Rückweg und optionaler Fahrten zwischen
 Parkplätzen; die Anreise zum ersten Parkplatz und Pausen sind nicht enthalten.
 Die Suche darf mehrere gespeicherte Fahrten zwischen Parkplätzen verketten. Vor der
-Ausgabe ersetzt das Backend jede Kette durch eine mit der Google Maps Routes API berechnete
-Direktfahrt vom ersten zum letzten Parkplatz, ohne Zwischenparkplätze:
+Ausgabe ersetzt das Backend jede Kette durch eine Direktfahrt vom ersten zum
+letzten Parkplatz, ohne Zwischenparkplätze.
 
-- Google wird nur für ausgewählte Vorschläge gefragt, je gerichtetem Parkplatzpaar
-  höchstens einmal pro Suche, mit höchstens 10 Anfragen und 8 Sekunden Gesamtzeit.
-  Nach drei Fehlern startet die Suche keine weiteren Anfragen.
-  Die Anfragen zählen zum monatlichen Routes-Limit. Gäste planen ohne Fahrten und
-  lösen keine Anfrage aus.
+- Die Suche berechnet Direktfahrten nur für ausgewählte Vorschläge, je
+  gerichtetem Parkplatzpaar höchstens einmal, mit höchstens 10 Berechnungen und
+  8 Sekunden Gesamtzeit. Nach drei Fehlern startet sie keine weiteren
+  Berechnungen. Google-Aufrufe zählen zum monatlichen Routes-Limit.
+  Gäste planen ohne Fahrten und lösen keine Anfrage aus.
 - Ist für das gerichtete Paar schon eine Direktfahrt gespeichert, wird sie ohne neue
   Anfrage verwendet.
 - Führt eine Kette zu einem ihrer Parkplätze zurück (A → B → A), entfällt dieser Teil.
@@ -502,6 +502,23 @@ backgrounding the app or leaving the screen stops after the current request.
 Keep the screen open to finish the run. If you return later, starting again safely
 skips images already processed by the server. The control requires admin access
 and an online connection.
+
+## Routing mit BRouter
+
+Mit `BROUTER_URL` (Basis-URL, z. B. `http://brouter:17777`) berechnet CAP neue
+Fuß- und Autowege über einen selbst betriebenen BRouter. Für Fußwege nutzt CAP
+`hiking-mountain` mit gesperrter Titan-RT-Hängebrücke und übernimmt die Höhen aus
+BRouter. Gehzeiten entsprechen bei allen Routen 4 km/h ohne Steigungszuschlag
+(mindestens 60 Sekunden bei positiver Distanz).
+
+Autowege versucht CAP zuerst mit `car-fast`, dann zusätzlich mit
+`profile:use_offroad=1`. Ohne passenden Weg fragt CAP Google und versucht BRouter
+mit Anfang, Mitte und Ende der Google-Linie als Zwischenpunkten. Liefert auch
+dieser Versuch keinen passenden Weg, verwendet CAP die Google-Linie. Bei Ausfall
+von BRouter und ohne `BROUTER_URL` übernimmt Google die Routenberechnung.
+
+BRouter nur privat betreiben, da die Anfragen Standorte enthalten. Datenquelle
+© OpenStreetMap-Mitwirkende, [ODbL](https://www.openstreetmap.org/copyright).
 
 ## Google-Maps-Budgets
 

@@ -170,6 +170,40 @@ test('parallel first starts secure the whole schema before it is visible, and th
   assert.deepEqual(await openObjects(db), []);
 });
 
+test('a deployment with the guard off normalizes existing times only once', options, async () => {
+  const { name, db } = await createDatabase({ openDefaults: false });
+  const deploy = async () => {
+    const result = await finish('deployProduction.js', name, { CAP_DATA_API_GUARD: 'off' });
+    assert.equal(result.code, 0, result.output);
+  };
+  await deploy();
+
+  const ids = Array.from({ length: 5 }, () => randomUUID());
+  const meters = [5, 75, 163845, 2147483645, 0];
+  const tour = randomUUID();
+  await db.query(`INSERT INTO hwb_db_traveltimes (id, travelmode, distancemeters, durationseconds)
+    SELECT id, 'walk', distance, 10 FROM unnest($1::uuid[], $2::bigint[]) AS input(id, distance)`, [ids, meters]);
+  await db.query(`INSERT INTO hwb_db_tours (id, idlisttraveltimes, duration, modifiedat)
+    VALUES ($1, $2, 1, '2026-01-01T00:00:00Z')`, [tour, ids.join(';')]);
+  await db.query(`INSERT INTO hwb_db_tour2traveltime (tour_id, traveltime_id)
+    SELECT $1, id FROM unnest($2::uuid[]) AS id`, [tour, ids]);
+
+  const { rows: [{ modifiedat }] } = await db.query('SELECT modifiedat FROM hwb_db_tours WHERE id = $1', [tour]);
+  await deploy();
+  const state = async () => ({
+    walks: (await db.query('SELECT id, durationseconds, xmin FROM hwb_db_traveltimes WHERE id = ANY($1)', [ids])).rows,
+    tour: (await db.query('SELECT duration, modifiedat, xmin FROM hwb_db_tours WHERE id = $1', [tour])).rows[0],
+  });
+  const first = await state();
+  const durations = meters.map(distance => distance > 0 ? Math.max(60, Math.round(distance * 0.9)) : 10);
+  assert.deepEqual(ids.map(id => Number(first.walks.find(row => row.id === id).durationseconds)), durations);
+  assert.equal(Number(first.tour.duration), durations.reduce((sum, duration) => sum + duration, 0));
+  assert.deepEqual(first.tour.modifiedat, modifiedat);
+
+  await deploy();
+  assert.deepEqual(await state(), first);
+});
+
 test('an open new schema is rolled back; warn starts, and a restart is never blocked', options, async () => {
   const { name, db } = await createDatabase({ openDefaults: false });
   // Inherited rights survive REVOKE ... FROM anon.

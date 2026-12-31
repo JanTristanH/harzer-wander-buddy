@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const cds = require('@sap/cds');
+const { walkingTimesSql, tourTimesSql } = require('./normalizeWalkingTimes');
 
 const MODES = ['enforce', 'warn', 'off'];
 const PREFIX = '[cap-data-api]';
@@ -101,11 +102,12 @@ async function deployDatabase({ runtime = cds, deploy = true, guard = guardMode(
     // Parallel starts deploy one after another; later ones find the finished schema.
     await tx.run("SET LOCAL lock_timeout = '30s'");
     await tx.run("SELECT pg_advisory_xact_lock(hashtext('hwb-cap-schema'))");
-    if (guard === 'off') return runtime.deploy(model).to(tx);
-
-    const before = await secure(tx, { checkOnly: true });
-    const tablesBefore = new Set(await tableNames(tx));
+    const before = guard === 'off' ? null : await secure(tx, { checkOnly: true });
+    const tablesBefore = guard === 'off' ? null : new Set(await tableNames(tx));
     await runtime.deploy(model).to(tx);
+    await tx.run(walkingTimesSql);
+    await tx.run(tourTimesSql);
+    if (guard === 'off') return;
     const after = await secure(tx);
     log(after);
 

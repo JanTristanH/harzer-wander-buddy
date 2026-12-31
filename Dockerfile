@@ -61,7 +61,7 @@ COPY --chown=65532:65532 backend/hwb/catalogue/avatars ./catalogue/avatars
 COPY --chown=65532:65532 --from=model-builder /runtime/csn.json ./srv/csn.json
 COPY --chown=65532:65532 backend/hwb/app/index.html ./app/
 COPY --chown=65532:65532 backend/hwb/app/pbc ./app/pbc
-COPY --chown=65532:65532 backend/hwb/util/deployDatabase.js backend/hwb/util/secureCapDataApi.sql backend/hwb/util/deployProduction.js backend/hwb/util/startProduction.js backend/hwb/util/runAccountDeletionJob.js ./util/
+COPY --chown=65532:65532 backend/hwb/util/deployDatabase.js backend/hwb/util/normalizeWalkingTimes.js backend/hwb/util/secureCapDataApi.sql backend/hwb/util/deployProduction.js backend/hwb/util/startProduction.js backend/hwb/util/runAccountDeletionJob.js ./util/
 COPY --chown=65532:65532 --from=expo-web-exporter /usr/src/expo-app/dist ./app/rnweb
 EXPOSE 4004
 CMD ["node", "util/startProduction.js"]

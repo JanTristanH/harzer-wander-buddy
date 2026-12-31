@@ -36,6 +36,6 @@ COPY --chown=65532:65532 catalogue/avatars ./catalogue/avatars
 COPY --chown=65532:65532 --from=model-builder /runtime/csn.json ./srv/csn.json
 COPY --chown=65532:65532 app/index.html ./app/
 COPY --chown=65532:65532 app/pbc ./app/pbc
-COPY --chown=65532:65532 util/deployDatabase.js util/secureCapDataApi.sql util/deployProduction.js util/startProduction.js util/runAccountDeletionJob.js ./util/
+COPY --chown=65532:65532 util/deployDatabase.js util/normalizeWalkingTimes.js util/secureCapDataApi.sql util/deployProduction.js util/startProduction.js util/runAccountDeletionJob.js ./util/
 EXPOSE 4004
 CMD ["node", "util/startProduction.js"]

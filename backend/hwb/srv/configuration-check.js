@@ -3,6 +3,7 @@
 require('dotenv').config({ quiet: true });
 const { projectUrl } = require('./supabase-auth');
 const { deletionConfigured } = require('./account-privacy');
+const { brouterUrl } = require('./brouter');
 const { checkGoogleMapsLimits, configuredApiKey, configuredLimit } = require('./google-maps-budget');
 
 /** `fatal` settings make every signed-in request fail; without the others only a feature is missing. */
@@ -14,8 +15,9 @@ function findConfigurationProblems(env = process.env) {
   });
   if (!env.SUPABASE_SECRET_KEY) fatal.push('SUPABASE_SECRET_KEY is missing.');
 
-  if (!configuredApiKey()) degraded.push('GOOLGE_MAPS_API_KEY is missing: no routes, elevation or place search.');
+  if (!configuredApiKey()) degraded.push('GOOLGE_MAPS_API_KEY is missing: Google routes, elevation and place search are unavailable.');
   check(degraded, checkGoogleMapsLimits);
+  check(degraded, () => brouterUrl(env.BROUTER_URL));
   check(degraded, () => configuredLimit('MAX_REQUESTS_PER_CALL', 1000));
   if (!env.RESEND_API_KEY?.trim() !== !env.MODERATION_MAIL_FROM?.trim()) {
     degraded.push('Only one of RESEND_API_KEY and MODERATION_MAIL_FROM is set: no moderation mails.');

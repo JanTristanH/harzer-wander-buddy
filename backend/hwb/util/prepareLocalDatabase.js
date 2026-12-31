@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const cds = require('@sap/cds');
 const { DatabaseSync } = require('node:sqlite');
+const { walkingTimesSql, tourTimesSql } = require('./normalizeWalkingTimes');
 
 async function prepareLocalDatabase(source, target) {
   // Seed once, then keep local visits and profile edits.
@@ -19,7 +20,11 @@ async function prepareLocalDatabase(source, target) {
   if (!create) throw new Error('ModerationDecisions missing from local schema');
   const db = new DatabaseSync(target);
   try {
-    db.exec(create.replace(/^CREATE TABLE /, 'CREATE TABLE IF NOT EXISTS '));
+    db.exec(`BEGIN;
+      ${create.replace(/^CREATE TABLE /, 'CREATE TABLE IF NOT EXISTS ').replace(/;$/, '')};
+      ${walkingTimesSql};
+      ${tourTimesSql};
+      COMMIT;`);
   } finally {
     db.close();
   }
