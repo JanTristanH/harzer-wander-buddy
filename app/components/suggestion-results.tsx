@@ -3,7 +3,7 @@ import Feather from "@expo/vector-icons/Feather";
 import { useRouter, type Href } from "expo-router";
 import React from "react";
 import { Pressable, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { TourExperience } from "@/components/tour-experience";
 import { TourHeader } from "@/components/tour-header";
 import { useOpenTab } from '@/hooks/use-open-tab';

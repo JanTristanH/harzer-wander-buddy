@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { FriendsList } from '@/components/friends-list';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';

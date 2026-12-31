@@ -24,7 +24,7 @@ import {
   type TextInputInstance,
   type ViewInstance,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from '@/components/safe-area';
 import { useStepBack } from '@/hooks/use-step-back';
 import { useKeyboardHeight } from '@/components/keyboard-viewport';
 import { ParkingMap } from '@/components/parking-map';

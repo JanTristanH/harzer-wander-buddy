@@ -41,7 +41,7 @@ import {
   View,
   type TextInputInstance,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { MapSelectionSheet } from '@/components/map-selection-sheet';

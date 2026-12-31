@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, us
 import { Image, Linking, Pressable, StyleSheet, Text, View, type ImageSourcePropType, type NativeSyntheticEvent } from 'react-native';
 import type MapView from 'react-native-maps';
 import type { Camera as AppCamera, LatLng, Region } from 'react-native-maps';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from '@/components/safe-area';
 
 import { useDuoTabs } from '@/hooks/use-duo-tabs';
 import type { ColorScheme } from '@/constants/theme';
