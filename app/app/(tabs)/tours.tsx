@@ -849,7 +849,7 @@ export default function ToursTabScreen() {
 
   const buddySource = (
     <View style={styles.cardRow}>
-      <RouteSourceNote sources={(suggestions?.results ?? []).flatMap(({ path }) => path.map((entry) => entry.travelTime?.source))} />
+      <RouteSourceNote sources={visibleSuggestions.flatMap(({ route }) => route.path.map((entry) => entry.travelTime?.source))} />
     </View>
   );
 
