@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Platform } from 'react-native';
+import { OfflineVisitQueue } from '@/lib/offline-visit-queue';
+import { supabaseStorageKey } from '@/lib/supabase';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import {
   clearVerifiedAuthScopes,
@@ -48,12 +50,12 @@ jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'harzerwanderbudd
 jest.mock('expo-linking', () => ({ addEventListener: (_event: string, listener: typeof mockLinkListener) => { mockLinkListener = listener; return { remove: jest.fn() }; }, getInitialURL: async () => null }));
 jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', backendUrl: 'https://app.harzer-wander-buddy.de', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: ['google', 'apple'] }, getMissingConfig: () => [] }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOffline: mockOffline }) }));
-jest.mock('@/lib/auth-storage', () => ({ clearLegacyAuthStorage: async () => {}, authStorage: {
+jest.mock('@/lib/auth-storage', () => ({ documentPrefix: '', clearLegacyAuthStorage: async () => {}, authStorage: {
   getItem: async (k: string) => mockStorage.get(k) ?? null,
   setItem: async (k: string, v: string) => { mockStorage.set(k, v); },
   removeItem: async (k: string) => { mockStorage.delete(k); },
 } }));
-jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: 'session-key', exchangeAuthCode: (code: string) => mockExchange(code), getSupabase: () => ({ auth: {
+jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: jest.requireActual('@/lib/supabase').supabaseStorageKey, exchangeAuthCode: (code: string) => mockExchange(code), getSupabase: () => ({ auth: {
   getSession: mockGetSession,
   onAuthStateChange: (listener: typeof mockAuthListener) => { mockAuthListener = listener; return { data: { subscription: { unsubscribe: jest.fn() } } }; },
   startAutoRefresh: mockRefreshStart, stopAutoRefresh: mockRefreshStop, signOut: mockSignOut,
@@ -78,9 +80,45 @@ beforeEach(() => {
   jest.clearAllMocks(); mockStorage.clear(); clearVerifiedAuthScopes(); mockOffline = false; mockRestoring = false; mockSession = null;
   (fetchCurrentUserProfile as jest.Mock).mockImplementation(async id => ({ id: `internal-${id}`, name: id, onboardingCompleted: true }));
 });
+it.each([true, false])('starts signed out after changing auth projects and keeps pending stamps (offline=%s)', async offline => {
+  mockOffline = offline;
+  mockStorage.set('hwb-supabase-cache-owner', 'https://previous.supabase.co|alice');
+  mockStorage.set('hwb-supabase-session-https---previous.supabase.co', JSON.stringify(session('alice')));
+  const queue = 'hwb-offline-visits-v1:https%3A%2F%2Fapp.harzer-wander-buddy.de:internal-alice';
+  const visit = {
+    id: '11111111-1111-4111-8111-111111111111',
+    stamp: { ID: 'stamp-1', name: 'Stempel 1' },
+    visitedAt: '2026-10-20T08:12:00.000Z', status: 'pending',
+  };
+  await AsyncStorage.setItem(queue, JSON.stringify({ version: 1, entries: [visit] }));
+  expect(supabaseStorageKey).toBe('hwb-supabase-session-https---test.supabase.co');
+  if (!offline) mockGetSession.mockImplementationOnce(async () => ({
+    data: { session: JSON.parse(mockStorage.get(supabaseStorageKey) ?? 'null') }, error: null,
+  }));
+  try {
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.isAuthenticated).toBe(false);
+    expect(hook.result.current.authError).toBeNull();
+    expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+    await hook.unmount();
+    mockOffline = false;
+    mockSession = session('alice');
+    const again = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(again.result.current.currentUserProfile?.id).toBe('internal-alice'));
+    const owner = again.result.current.currentUserProfile!.id;
+    const restored = new OfflineVisitQueue(AsyncStorage,
+      `hwb-offline-visits-v1:https%3A%2F%2Fapp.harzer-wander-buddy.de:${encodeURIComponent(owner)}`, owner);
+    await restored.load();
+    expect(restored.entries).toEqual([visit]);
+  } finally {
+    await AsyncStorage.removeItem(queue);
+  }
+});
+
 it('keeps only the same owner offline profile and never returns an expired token for network writes', async () => {
   mockOffline = true; mockSession = session('alice', true);
-  mockStorage.set('session-key', JSON.stringify(mockSession));
+  mockStorage.set(supabaseStorageKey, JSON.stringify(mockSession));
   mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
   mockStorage.set(profileKey('alice'), JSON.stringify({ id: 'internal-alice', name: 'Alice', onboardingCompleted: true }));
   const hook = await renderHook(useAuth, { wrapper });
@@ -171,7 +209,7 @@ describe('Apple login on iOS', () => {
     mockAppleSignIn.mockResolvedValueOnce({ identityToken: 'apple-id-token', fullName: { givenName: 'Erika' } });
     mockIdToken.mockImplementationOnce(async () => {
       mockSession = session('alice');
-      mockStorage.set('session-key', JSON.stringify(mockSession));
+      mockStorage.set(supabaseStorageKey, JSON.stringify(mockSession));
       mockAuthListener('SIGNED_IN', mockSession);
       return { error: null };
     });
@@ -223,6 +261,13 @@ describe.each(['android', 'ios'])('%s Google login', platform => {
     await act(async () => { await hook.result.current.loginWithProvider?.('google'); });
     return hook.result;
   }
+
+  it('keeps native Google sign-in on the production backend after changing auth projects', async () => {
+    delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    mockGoogle.mockResolvedValueOnce(null);
+    await login();
+    expect(mockGoogle).toHaveBeenCalledWith(expect.stringMatching(/\.apps\.googleusercontent\.com$/), 'SHA-256:raw-nonce');
+  });
 
   it('passes a hashed nonce to Google and the original to Supabase, then loads the profile', async () => {
     mockGoogle.mockResolvedValueOnce('google-id-token');
@@ -327,7 +372,7 @@ it('never hands an outbox a different SDK user token during account transition',
 it('waits for query hydration before clearing a previous owner on an offline cold start', async () => {
   mockRestoring = true;
   mockOffline = true;
-  mockStorage.set('session-key', JSON.stringify(session('bob', true)));
+  mockStorage.set(supabaseStorageKey, JSON.stringify(session('bob', true)));
   mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
   mockStorage.set(profileKey('alice'), JSON.stringify({ id: 'internal-alice', name: 'Alice' }));
   mockStorage.set(profileKey('bob'), JSON.stringify({ id: 'internal-bob', name: 'Bob' }));
@@ -348,7 +393,7 @@ it('waits for query hydration before clearing a previous owner on an offline col
 describe('start with a weak signal', () => {
   const profile = { id: 'internal-alice', name: 'Alice', onboardingCompleted: true };
   function storeExpiredSession(cachedProfile?: object) {
-    mockStorage.set('session-key', JSON.stringify(session('alice', true)));
+    mockStorage.set(supabaseStorageKey, JSON.stringify(session('alice', true)));
     mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
     if (cachedProfile) mockStorage.set(profileKey('alice'), JSON.stringify({ profile: cachedProfile, fetchedAt: 1 }));
   }
@@ -385,7 +430,7 @@ describe('start with a weak signal', () => {
     expect(hook.result.current.isAuthenticated).toBe(true);
     expect(hook.result.current.authError).toBeNull();
     expect(mockSignOut).not.toHaveBeenCalled();
-    expect(mockStorage.has('session-key')).toBe(true);
+    expect(mockStorage.has(supabaseStorageKey)).toBe(true);
   });
 
   it('offers another attempt instead of the onboarding while the account is unknown', async () => {
@@ -436,7 +481,7 @@ describe('start with a weak signal', () => {
     const hook = await renderHook(useAuth, { wrapper });
     await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
     mockSession = session('alice');
-    mockStorage.set('session-key', JSON.stringify(mockSession));
+    mockStorage.set(supabaseStorageKey, JSON.stringify(mockSession));
     if (during === 'event') {
       mockAuthListener('SIGNED_IN', mockSession);
       abort = () => {};
@@ -489,7 +534,7 @@ describe('start with a weak signal', () => {
     await waitFor(() => expect(hook.result.current.isAuthenticated).toBe(true));
     mockSignOut.mockReturnValueOnce(new Promise(() => {}));
     await act(async () => { void hook.result.current.logout({ discardOfflineData: true }); });
-    await waitFor(() => expect(mockStorage.has('session-key')).toBe(false));
+    await waitFor(() => expect(mockStorage.has(supabaseStorageKey)).toBe(false));
     expect(hook.result.current.isAuthenticated).toBe(false);
   });
 
@@ -532,7 +577,7 @@ it('keeps locally restored offline and fresh-cache tokens ephemeral until CAP ve
   // 1. Offline restore from authStorage must NEVER bind a persistent user: scope
   mockOffline = true;
   const offlineSession = session('offline-opaque-token');
-  mockStorage.set('session-key', JSON.stringify(offlineSession));
+  mockStorage.set(supabaseStorageKey, JSON.stringify(offlineSession));
   mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|offline-opaque-token');
   mockStorage.set(
     profileKey('offline-opaque-token'),
@@ -784,7 +829,7 @@ it('keeps new users in onboarding across token refreshes without reloading a fre
 it('an older profile request finishing after the reconnect does not reopen an onboarding finished offline', async () => {
   mockCompleted = false;
   mockOffline = true; mockSession = session('alice');
-  mockStorage.set('session-key', JSON.stringify(mockSession));
+  mockStorage.set(supabaseStorageKey, JSON.stringify(mockSession));
   mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
   mockStorage.set(profileKey('alice'), JSON.stringify({ id: 'internal-alice', name: 'Alice', onboardingCompleted: false }));
   const hook = await renderHook(useAuth, { wrapper });
@@ -830,10 +875,10 @@ it('erases the session even if cache cleanup and remote sign-out fail', async ()
   mockSession = session('alice');
   const hook = await renderHook(useAuth, { wrapper });
   await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
-  mockStorage.set('session-key', JSON.stringify(mockSession));
+  mockStorage.set(supabaseStorageKey, JSON.stringify(mockSession));
   (queryClient.cancelQueries as jest.Mock).mockRejectedValueOnce(new Error('cache'));
   mockSignOut.mockRejectedValueOnce(new Error('network'));
   await act(async () => { await hook.result.current.logout(); });
-  expect(mockStorage.has('session-key')).toBe(false);
+  expect(mockStorage.has(supabaseStorageKey)).toBe(false);
   expect(hook.result.current.authError).toContain('unvollständig');
 });

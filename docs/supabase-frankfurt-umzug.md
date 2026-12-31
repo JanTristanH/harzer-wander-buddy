@@ -2,7 +2,7 @@
 
 Für den Regionswechsel ein neues Projekt in `eu-central-1` verwenden. Die
 Generalprobe und die spätere Freigabe sind getrennte Termine. Für die Freigabe
-einen frischen Stand aus London in ein leeres Ziel einspielen.
+einen frischen Stand aus London in ein Ziel ohne Nutzdaten einspielen.
 
 ## Vorbereitung
 
@@ -47,14 +47,21 @@ ob weitere Auth-Daten wie MFA-Faktoren benötigt werden. Neue Signaturschlüssel
 und erneute Anmeldung einplanen. Storage-Dateien bei Bedarf separat übertragen.
 
 1. Auf das geprüfte Ziel wechseln. Als Schema-Eigentümer mit
-   `psql -X -v ON_ERROR_STOP=1` arbeiten. Das bereits vorhandene `CREATE SCHEMA public;`
-   aus der geprüften Arbeitskopie entfernen. Erweiterungen vorbereiten.
-2. In einer Transaktion Schema laden, Suchpfad auf `public, extensions` setzen,
+   `psql -X -v ON_ERROR_STOP=1` arbeiten. Erweiterungen vorbereiten.
+   Bei einem vorhandenen leeren App-Schema alle Tabellen auf null Zeilen prüfen
+   und den Schema-Dump am Ziel **ohne** `--snapshot` wiederholen. Der Snapshot
+   gilt nur in der offenen Quellsitzung. Beim Vergleich
+   Versionskommentare und zufällige `\restrict`-Kennungen ausnehmen. Bei fachlichen
+   Abweichungen anhalten und die Schemaänderungen zuerst separat prüfen.
+2. Bei gleichem Schema nur die Daten laden. Bei einem neuen Ziel zuerst
+   `CREATE SCHEMA public;` aus der geprüften Arbeitskopie entfernen und das
+   Schema laden. In der Importtransaktion den Suchpfad auf `public, extensions` setzen,
    [API-Rechte sichern](../backend/hwb/util/secureCapDataApi.sql), Daten laden
    und Rechte erneut prüfen. Bei der Probe übernommene Anmeldungen im selben
    Commit sperren und Einmal-Token entwerten. Vor der Freigabe die ursprünglichen
    Kontosperren aus dem frischen Export berücksichtigen.
 3. Eigene Laufzeitrolle ohne Eigentum und ohne `BYPASSRLS` einrichten.
+   Eine frühere Testrolle bleibt ohne Anmeldung und Tabellenrechte.
    Tabellenrechte und RLS-Policies je Zugriff vergeben. Danach separat
    `psql -X -v ON_ERROR_STOP=1 -v cap_role=<Rolle> -f backend/hwb/util/installSupabaseSessionCheck.sql`
    aus dem Repo ausführen. Das Skript hat eine eigene Transaktion.
@@ -76,10 +83,11 @@ und erneute Anmeldung einplanen. Storage-Dateien bei Bedarf separat übertragen.
 ## Freigabe und Rückweg
 
 1. Erst zur Freigabe bei [Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
-   im Web-Client die autorisierte Redirect-URI und bei
-   [Apple](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple)
-   in der Services ID die Return URL `https://<ziel-ref>.supabase.co/auth/v1/callback`
-   ergänzen. Bei Apple die Domain `<ziel-ref>.supabase.co` eintragen.
+   im Web-Client die autorisierte Redirect-URI
+   `https://<ziel-ref>.supabase.co/auth/v1/callback` ergänzen. Für die
+   [native Apple-Anmeldung](sign-in-with-apple.md) in Supabase die bisherige
+   Bundle-ID als Client-ID übernehmen. Nur bei zusätzlicher Web-Anmeldung die
+   Domain und Return URL in der Apple Services ID ergänzen.
    Bisherige Einträge für den Rückweg behalten.
 2. In Supabase Anbieter mit passenden Client-IDs und Secrets, Site URL,
    [Redirects](app-links.md), [SMTP und Vorlagen](supabase-auth-mails.md)
@@ -88,7 +96,12 @@ und erneute Anmeldung einplanen. Storage-Dateien bei Bedarf separat übertragen.
 3. Für Web-Build und EAS `EXPO_PUBLIC_SUPABASE_URL`,
    `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` und `EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS`
    setzen. Neue iOS- und Android-Versionen vorab zur Freigabe vorbereiten.
-   Alte Builds bis zum Update sperren, lokale Offline-Daten erhalten.
+   In der App-Verwaltung den verpflichtenden Update-Hinweis für iOS und Android
+   auf Versionen unterhalb des neuen Builds begrenzen. Erst aktivieren, wenn die
+   Updates in beiden Stores verfügbar sind. Der Hinweis braucht eine Verbindung.
+   Nach dem Wechsel erneut mit demselben Konto anmelden. Backend-Adresse und
+   interne Nutzer-IDs beibehalten, damit offene Offline-Stempel zugeordnet bleiben.
+   Bis zur Synchronisation weder die App löschen noch ihre Daten zurücksetzen.
 4. Neue Cloud-Run-Revision in `europe-west1` zunächst ohne Traffic bereitstellen.
    Datenbankbindung, TLS, `SUPABASE_URL` und `SUPABASE_SECRET_KEY` zusammen auf
    das Ziel setzen. Getrenntes Schema-Deployment, `DEPLOY_ON_START=false` und
