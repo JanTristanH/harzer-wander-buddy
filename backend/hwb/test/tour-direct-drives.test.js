@@ -175,6 +175,35 @@ test('the drives from the start and back are part of the answer only', async t =
   assert.ok((await segments()).every(({ source }) => source !== 'osm'));
 });
 
+test('a stored walk without a duration does not stop the search with BRouter', async t => {
+  await fakeBRouter(t, (_, response) => response.writeHead(400).end('no track found at pass=0'));
+  await INSERT.into('hwb.db.TravelTimes').entries({ ...seeded[0], ID: uuid(30), fromPoi: a, toPoi: c, travelMode: 'walk', durationSeconds: 0 });
+  await UPDATE('hwb.db.Stampboxes').set({ latitude: '51.81', longitude: '10.61' }).where({ ID: a });
+  await UPDATE('hwb.db.Stampboxes').set({ latitude: '51.84', longitude: '10.69' }).where({ ID: c });
+  t.after(() => UPDATE('hwb.db.Stampboxes').set({ latitude: null, longitude: null }).where({ ID: { in: [a, c] } }));
+  assert.ok((await plan()).length);
+});
+
+test('without an answer from BRouter the search finds and asks the same as before', async t => {
+  const outcome = async (duration) => {
+    google.requests = [];
+    google.respond = () => ({ routes: [{ ...directRoute, duration }] });
+    await DELETE.from('hwb.db.TravelTimes').where({ ID: { 'not in': seeded.map((row) => row.ID) } });
+    const results = await plan({ maxDuration: 2900 });
+    return [results.map(({ path }) => path.map(({ travelTime }) => travelTime)), google.requests.map(({ body }) => [body.origin, body.destination])];
+  };
+  // The second drive is too long, so its round is dropped.
+  for (const duration of ['420s', '1400s']) {
+    delete process.env.BROUTER_URL;
+    const before = await outcome(duration);
+    assert.equal(before[1].length, 1);
+    await t.test(duration, async inner => {
+      await fakeBRouter(inner, (_, response) => response.writeHead(400).end('no track found at pass=0'));
+      assert.deepEqual(await outcome(duration), before);
+    });
+  }
+});
+
 test('a drive that only a round with new walks needs is not asked from Google', async t => {
   const requests = await fakeBRouter(t, (_, response) => response.writeHead(400).end('no track found at pass=0'));
   const search = () => plan({ maxDuration: 2700, minStampCount: 2 });

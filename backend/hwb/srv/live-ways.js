@@ -109,7 +109,6 @@ function createLiveWays({ start, places, calculate, distanceBetween, toSegment, 
 
   return {
     segments,
-    deadline,
 
     /** The nearest parking spots by the time it takes to drive there instead of by beeline. */
     async sortParking(nearest) {
