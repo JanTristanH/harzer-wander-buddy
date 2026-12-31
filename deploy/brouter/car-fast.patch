@@ -1,0 +1,39 @@
+--- car-fast.brf
++++ car-fast.brf
+@@ -21,6 +21,8 @@
+ assign add_beeline         = false  # %add_beeline% | Enable beeline on distant start/end points | boolean
+ assign use_offroad         = false  # %use_offroad% | Enable additional roads | boolean
+ 
++assign use_restricted      = false  # %use_restricted% | Enable signed service roads for agricultural traffic | boolean
++
+ assign consider_river      = false  # %consider_river% | Activate to prefer a route along rivers, lakes, etc. | boolean
+ assign consider_forest     = false  # %consider_forest% | Activate to prefer a route in forest or parks | boolean
+ assign consider_town       = false  # %consider_town% | Activate to bypass cities / big towns as far as possible | boolean
+@@ -56,6 +58,10 @@
+ #
+ assign isresidentialorliving = or highway=residential|living_street living_street=yes
+ 
++# The map data lacks motor_vehicle:conditional, so a road open to visitors at certain hours looks
++# like one for agricultural traffic only. A speed limit hints at such a road; forest tracks stay closed.
++assign isrestricted = and use_restricted and motor_vehicle=agricultural and highway=service and surface=asphalt not maxspeed=
++
+ assign caraccess
+        switch motorcar=
+               switch motor_vehicle=
+@@ -75,7 +81,7 @@
+                                    0
+                                    access=yes|permissive|designated|destination
+                             vehicle=yes|designated|destination
+-                     motor_vehicle=yes|permissive|designated|destination
++                     or isrestricted motor_vehicle=yes|permissive|designated|destination
+               motorcar=yes|permissive|designated|destination
+ 
+ assign caraccess_destination
+@@ -235,6 +241,7 @@
+   if ( equal maxspeed 0 ) then 10000
+   else if is_avoided_toll_road then 10000
+   else if is_avoided_motorway then 10
++  else if isrestricted then 10
+   else min 9999
+   add town_penalty
+   add no_forest_penalty

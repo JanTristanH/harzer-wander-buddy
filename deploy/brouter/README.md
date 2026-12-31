@@ -51,6 +51,19 @@ eines Images ist deshalb sein Bautag. Zum Aktualisieren, etwa zweimal im Jahr:
 
 Gespeicherte Wege ändern sich dadurch nicht.
 
+## Straßen mit zeitweiser Freigabe
+
+Die Kartendaten enthalten keine `…:conditional`-Tags. Eine Zufahrt, die laut
+OpenStreetMap tagsüber für Besucher frei ist (z. B. zur Einhornhöhle), sieht darin aus
+wie eine Straße nur für Land- und Forstwirtschaft. `car-fast.patch` ergänzt das Profil
+deshalb um die Option `use_restricted`: Sie öffnet asphaltierte `highway=service` mit
+`motor_vehicle=agricultural` und Tempolimit, zu hohen Kosten. Forstwege bleiben zu.
+Das Backend nutzt sie nur, wenn es sonst keine brauchbare Autoroute gibt. Ein Image
+ohne die Option ignoriert den Parameter.
+
+Prüfen: Eine Autofahrt mit `profile:use_restricted=1` von `10.3411,51.6553` nach
+`10.40414,51.637681` ist rund 6,6 km lang, ohne die Option endet sie über 1 km vorher.
+
 ## Zeitlimits und Ausfall
 
 - BRouter bricht eine Suche nach 10 Sekunden ab, das Backend wartet ebenso lange.
