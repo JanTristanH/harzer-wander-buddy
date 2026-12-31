@@ -7,7 +7,7 @@
     "scheme": "harzerwanderbuddyapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -15,6 +15,12 @@
       "scheme": "com.googleusercontent.apps.896279336322-462gtv97tah0hsefreh0vk4acmm5kc6n",
       "usesAppleSignIn": true,
       "infoPlist": {
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ],
         "GIDClientID": "896279336322-462gtv97tah0hsefreh0vk4acmm5kc6n.apps.googleusercontent.com",
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Harzer Wanderbuddy verwendet deinen Standort für Karte, Entfernungen und nahe Parkplätze.",
