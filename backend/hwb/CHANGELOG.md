@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v4.1.0...cap-v4.1.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **cap:** Anfahrt zum Parkplatz Einhornhöhle berechnen ([#643](https://github.com/JanTristanH/harzer-wander-buddy/issues/643)) ([679c276](https://github.com/JanTristanH/harzer-wander-buddy/commit/679c276771f13ab54beb176237e7c126960189df))
+
 ## [4.1.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v4.0.0...cap-v4.1.0) (2026-12-31)
 
 
