@@ -2771,7 +2771,7 @@ function TourEditor() {
                     : 'Startpunkt gewählt. Wähle jetzt dein nächstes Ziel.'}
                 </Text>
               )}
-              <RouteSourceNote sources={livePathEntries.map((entry) => entry.travelTime?.source)} />
+              <RouteSourceNote sources={(hasRoute ? livePathEntries : []).map((entry) => entry.travelTime?.source)} />
               {warning ? (
                 <View accessibilityRole="alert" style={styles.warning}>
                   <Text style={styles.warningTitle}>{warning.title}</Text>
