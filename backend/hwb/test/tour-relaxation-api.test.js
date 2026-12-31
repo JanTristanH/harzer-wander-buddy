@@ -62,16 +62,16 @@ async function request(overrides = {}) {
     groupFilterStampings: '',
     ...overrides,
   };
-  const parameters = Object.entries(values)
-    .map(([key, value]) => `${key}=${typeof value === 'string' ? `'${value}'` : value}`)
-    .join(',');
   const response = await fetch(
-    `${server.url}/odata/v4/api/calculateHikingRoute(${encodeURI(parameters)})`,
+    `${server.url}/odata/v4/api/searchHikingRoutes`,
     {
+      method: 'POST',
       headers: {
         authorization: `Basic ${Buffer.from('alice:pass').toString('base64')}`,
         accept: 'application/json',
+        'content-type': 'application/json',
       },
+      body: JSON.stringify(values),
     }
   );
   return response.json().then((body) => ({ status: response.status, body }));
@@ -86,12 +86,13 @@ async function guestRequest(overrides = {}) {
     longitudeStart: '10.6',
     ...overrides,
   };
-  const parameters = Object.entries(values)
-    .map(([key, value]) => `${key}=${typeof value === 'string' ? `'${value}'` : value}`)
-    .join(',');
   const response = await fetch(
-    `${server.url}/odata/v4/public/calculateGuestHikingRoute(${encodeURI(parameters)})`,
-    { headers: { accept: 'application/json' } }
+    `${server.url}/odata/v4/public/searchGuestHikingRoutes`,
+    {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify(values),
+    }
   );
   return response.json().then((body) => ({ status: response.status, body }));
 }

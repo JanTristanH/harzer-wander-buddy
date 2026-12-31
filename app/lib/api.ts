@@ -3182,11 +3182,11 @@ export async function fetchAllPointsOfInterest(accessToken: string) {
 }
 
 export async function calculateHikingRoute(accessToken: string, payload: HikingRouteParameters) {
-  const parameters = Object.entries(payload).filter(([, value]) => value !== undefined)
-    .map(([key, value]) => `${key}=${typeof value === 'string'
-      ? `'${escapeODataString(value)}'` : value}`).join(',');
-  const response = await fetchOData<unknown>(accessToken, buildUrl(`calculateHikingRoute(${encodeURIComponent(parameters)})`));
-  return normalizeHikingRouteCalculationResponse(parseODataFunctionResult(response, 'calculateHikingRoute'));
+  const response = await mutateOData<unknown>(accessToken, buildUrl('searchHikingRoutes'), {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return normalizeHikingRouteCalculationResponse(parseODataFunctionResult(response, 'searchHikingRoutes'));
 }
 
 export type GuestHikingRouteParameters = Pick<HikingRouteParameters,
@@ -3195,18 +3195,17 @@ export type GuestHikingRouteParameters = Pick<HikingRouteParameters,
 // Guests plan a solo walking round through the public service; saving it needs an account.
 export async function calculateGuestHikingRoute(payload: GuestHikingRouteParameters) {
   assertLiveBackend();
-  const parameters = Object.entries(payload)
-    .map(([key, value]) => `${key}=${typeof value === 'string' ? `'${escapeODataString(value)}'` : value}`).join(',');
-  const response = await fetch(
-    buildUrl(`calculateGuestHikingRoute(${encodeURIComponent(parameters)})`, undefined, 'public'),
-    { headers: { Accept: 'application/json' } }
-  );
+  const response = await fetch(buildUrl('searchGuestHikingRoutes', undefined, 'public'), {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
   if (!response.ok) {
     const errorBody = await readErrorBody(response);
     throw new HttpStatusError(response.status, errorBody || `Request failed with status ${response.status}`, errorBody);
   }
   return normalizeHikingRouteCalculationResponse(
-    parseODataFunctionResult(await response.json(), 'calculateGuestHikingRoute')
+    parseODataFunctionResult(await response.json(), 'searchGuestHikingRoutes')
   );
 }
 

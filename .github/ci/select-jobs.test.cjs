@@ -19,7 +19,7 @@ const cases = [
   [['app/scripts/fingerprint.test.cjs'], ['docker', 'app', 'static', 'preview']],
   [['app/assets/help.md'], ['docker', 'app', 'static', 'preview']],
   [['backend/hwb/srv/service.cds'], ['docker', 'backend', 'preview']],
-  [['backend/hwb/app/frontendhwb/webapp/Component.js'], ['docker', 'backend', 'preview']],
+  [['backend/hwb/app/index.html'], ['docker', 'backend', 'preview']],
   [['scripts/prepare-promotion-pr.cjs'], ['release', 'preview']],
   [['scripts/build-static-website.mjs'], ['static']],
   [['.agents/skills/hwb-sites-preview/scripts/prepare-preview.mjs'], ['static']],

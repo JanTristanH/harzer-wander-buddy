@@ -49,7 +49,8 @@ gehören zur Testumgebung.
 
 ## Vergleich mit der vorhandenen UI5-App
 
-Die Referenz liegt unter `backend/hwb/app/frontendhwb/webapp/`:
+Die Referenz lag unter `backend/hwb/app/frontendhwb/webapp/` (inzwischen entfernt,
+nur noch in der Git-Historie):
 
 - `controller/List.controller.js`: `onShowBagdesButtonPress` öffnet den Dialog
   und berechnet Fortschritte aus den ausgewählten Stempeln. Hier liegen auch

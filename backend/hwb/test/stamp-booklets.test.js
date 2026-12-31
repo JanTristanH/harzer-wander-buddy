@@ -184,10 +184,9 @@ test('route planning finds stamps that only a further booklet is missing', async
   await db.run(INSERT.into('hwb.db.ParkingSpots').entries({ ID: parking, name: 'P', latitude: 51.7, longitude: 10.6 }));
   await db.run(INSERT.into('hwb.db.TravelTimes').entries([[parking, collected, 702], [collected, parking, 703]].map(([fromPoi, toPoi, id]) => ({
     ID: uuid(id), fromPoi, toPoi, durationSeconds: 600, distanceMeters: 800, travelMode: 'walk', positionString: '10.6,51.7,0;10.61,51.71,0' }))));
-  const plan = (groupFilterStampings, user) => call(`calculateHikingRoute(${Object.entries({ maxDepth: 4, maxDuration: 3600, maxDistance: 5000,
-    latitudeStart: "'51.7'", longitudeStart: "'10.6'", minStampCount: 1, allowDriveInRoute: false,
-    groupFilterStampings: `'${encodeURIComponent(groupFilterStampings)}'`, groupMode: "'missing_any'" })
-    .map(([key, value]) => `${key}=${value}`).join(',')})`, { user });
+  const plan = (groupFilterStampings, user) => call('searchHikingRoutes', { method: 'POST', user, data: {
+    maxDepth: 4, maxDuration: 3600, maxDistance: 5000, latitudeStart: '51.7', longitudeStart: '10.6', minStampCount: 1,
+    allowDriveInRoute: false, groupFilterStampings, groupMode: 'missing_any' } });
   assert.equal((await plan('')).body.results.length, 0);
   const { results } = (await plan(`booklet:${SECOND}`)).body;
   assert.equal(results.length, 1);

@@ -88,7 +88,7 @@ verschiebt die Arbeit innerhalb des Releases; es entfernt sie nicht.
 ## Inhalt und Build des Produktionsimages
 
 Beide Dockerfiles trennen Dependency-Installation, Modell-Kompilation,
-UI5-/Expo-Build und Runtime. Die Runtime basiert auf
+Expo-Build und Runtime. Die Runtime basiert auf
 `gcr.io/distroless/nodejs22-debian12:nonroot` und läuft als UID 65532.
 Sie enthält Node, die notwendigen Runtime-Bibliotheken, produktive
 Node-Abhängigkeiten, JS-Service-Handler, das CSN-Modell und Web-Assets.
@@ -101,13 +101,13 @@ Entfernt sind:
 - SQLite: nur noch Entwicklungsabhängigkeit für lokale Arbeit und Tests;
   das Produktionsimage verwendet PostgreSQL.
 - npm, Yarn, Corepack, Shell, Node-Header und native Build-Compiler.
-- CDS-Quellen, UI5-Test-/Mock-Dateien und UI5-Build-Konfiguration.
+- CDS-Quellen.
 - Die ungenutzte Selbst-Abhängigkeit `hwb: file:`.
 
 Der CAP-Runtime-Compiler bleibt vorhanden: Er wird unter anderem für
 Schema-Evolution und OData-Metadaten benötigt. Lizenzdateien und unbekannte
-Paketbestandteile werden nicht pauschal gelöscht. Beide alten UI5-Pfade
-`/app/frontendhwb/webapp` und `/app/frontendhwb/dist` bleiben bedienbar.
+Paketbestandteile werden nicht pauschal gelöscht. Die UI5-Oberfläche ist entfernt; ihre alten
+Adressen leiten auf `/app/rnweb/` weiter.
 
 Diagnose erfolgt über `docker logs` und `docker exec CONTAINER node ...`;
 `docker exec ... sh` und Paketinstallationen im laufenden Image sind nicht
@@ -119,7 +119,7 @@ startet Node direkt und benötigt die Shell-Datei nicht.
 sicher, dass weder SDK noch SQLite im Runtime-Dependency-Verzeichnis verbleiben.
 Die Build-Stufe benötigt durch den Wegfall von SQLite keine C++-Toolchain mehr.
 Modellquellen und Build-Abhängigkeiten werden temporär gemountet, um zusätzliche
-Kopien zu sparen. Backend-Codeänderungen bauen weder UI5 noch Expo neu; die
+Kopien zu sparen. Backend-Codeänderungen bauen Expo nicht neu; die
 kleine Modell-Kompilation wird bei Änderungen ihrer Eingaben erneut ausgeführt.
 Expo exportiert mit maximal zwei Workern.
 

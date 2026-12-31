@@ -37,7 +37,7 @@ jobs:
       - name: Pull base images through mirror.gcr.io (legacy builder)
         if: needs.changes.outputs.docker_legacy == 'true'
         run: |
-          for image in node:22-bookworm-slim debian:bookworm-slim postgres:16-alpine; do
+          for image in node:22-bookworm-slim postgres:16-alpine; do
             for attempt in 1 2 3; do
               docker pull "mirror.gcr.io/library/$image" && break
               [ "$attempt" = 3 ] && exit 1
