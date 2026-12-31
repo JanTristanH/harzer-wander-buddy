@@ -3,9 +3,11 @@ const assert=require('node:assert/strict');
 const {main}=require('./check-staging-data-api.cjs');
 const env={HWB_ISOLATED_SYNTHETIC_STAGING:'yes',HWB_STAGING_SUPABASE_URL:'https://synthetic.supabase.co',
  HWB_STAGING_PUBLISHABLE_KEY:'synthetic',HWB_STAGING_USER_JWT:'synthetic',
+ HWB_PRODUCTION_PROJECT_REF:'a'.repeat(20),
  HWB_STAGING_RELATIONS_JSON:JSON.stringify([{schema:'public',name:'hwb_db_stampings'}])};
 test('reject production, malformed configuration and missing user before requests',async()=>{
  for(const overrides of [{HWB_STAGING_SUPABASE_URL:'https://vdqdopjinjyginervesk.supabase.co'},
+ {HWB_STAGING_SUPABASE_URL:`https://${'a'.repeat(20)}.supabase.co`},{HWB_PRODUCTION_PROJECT_REF:''},
  {HWB_ISOLATED_SYNTHETIC_STAGING:''},{HWB_STAGING_USER_JWT:''}]){
   await assert.rejects(main({...env,...overrides},()=>assert.fail('network must not run')));
  }

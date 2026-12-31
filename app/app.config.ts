@@ -33,12 +33,16 @@ export function resolveBackendUrl(envValue?: string) {
   return candidate.replace(/\/+$/, '');
 }
 
+// `umzug` tests a new Supabase project against a backend that is not live yet (docs/releases.md).
+const RELEASE_LIKE_PROFILES = ['preview', 'production', 'umzug'];
+const PRODUCTION_BACKEND_HOST = 'app.harzer-wander-buddy.de';
+
 /**
  * App Review 4.8: Bietet ein iOS-Release einen fremden Social Login an, muss
  * Sign in with Apple als gleichwertige private Option daneben stehen.
  */
 export function assertIosAppleSignInOffered(env: BuildEnvironment) {
-  if (env.EAS_BUILD_PLATFORM !== 'ios' || !['preview', 'production'].includes(env.EAS_BUILD_PROFILE || '')) return;
+  if (env.EAS_BUILD_PLATFORM !== 'ios' || !RELEASE_LIKE_PROFILES.includes(env.EAS_BUILD_PROFILE || '')) return;
   const providers = (env.EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS || '').split(',').map(provider => provider.trim()).filter(Boolean);
   if (providers.some(provider => provider !== 'apple') && !providers.includes('apple')) {
     throw new Error('iOS builds with social login require "apple" in EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS (App Review 4.8).');
@@ -52,12 +56,16 @@ export function createExpoConfig(
   if (env.EAS_BUILD_PROFILE === 'production' && env.EXPO_PUBLIC_AUTH_MODE === 'basic') {
     throw new Error('Production builds cannot use local Basic authentication.');
   }
-  if (['preview', 'production'].includes(env.EAS_BUILD_PROFILE || '') && env.EXPO_PUBLIC_AUTH_MODE !== 'basic') {
+  if (RELEASE_LIKE_PROFILES.includes(env.EAS_BUILD_PROFILE || '') && env.EXPO_PUBLIC_AUTH_MODE !== 'basic') {
     if (!env.EXPO_PUBLIC_BACKEND_URL?.startsWith('https://') ||
         !env.EXPO_PUBLIC_SUPABASE_URL?.startsWith('https://') ||
         !env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith('sb_publishable_')) {
       throw new Error('EAS SSO builds require explicit HTTPS backend, Supabase project URL and Publishable-Key.');
     }
+  }
+  if (env.EAS_BUILD_PROFILE === 'umzug' &&
+      (new URL(env.EXPO_PUBLIC_BACKEND_URL!).hostname === PRODUCTION_BACKEND_HOST || !env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim())) {
+    throw new Error('The umzug profile requires its own backend URL and EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID.');
   }
   assertIosAppleSignInOffered(env);
   const androidGoogleMapsApiKey = env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
