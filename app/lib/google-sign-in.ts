@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { CryptoDigestAlgorithm, digestStringAsync, randomUUID } from 'expo-crypto';
 
+import { APP_LINK_ORIGIN } from '@/lib/auth-redirect';
 import { appConfig } from '@/lib/config';
 
 type GoogleSignIn = {
@@ -10,7 +11,7 @@ type GoogleSignIn = {
 export async function requestGoogleCredential() {
   // Google issues the ID token for the web client configured in Supabase Auth.
   const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ||
-    (appConfig.supabaseUrl.replace(/\/$/, '') === 'https://vdqdopjinjyginervesk.supabase.co'
+    (appConfig.backendUrl.replace(/\/$/, '') === APP_LINK_ORIGIN
       ? '896279336322-hr08h6cjpsqscillddc215u1oeho570u.apps.googleusercontent.com'
       : '');
   const google = requireOptionalNativeModule<GoogleSignIn>('HwbGoogleSignIn');

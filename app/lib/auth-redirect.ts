@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
  * The app with our package name belongs to this domain. The backend confirms that under /.well-known
  * (backend/hwb/srv/app-links.js); the same host and path are declared in app.json.
  */
-const APP_LINK_ORIGIN = 'https://app.harzer-wander-buddy.de';
+export const APP_LINK_ORIGIN = 'https://app.harzer-wander-buddy.de';
 export const APP_LINK_CALLBACK = `${APP_LINK_ORIGIN}/auth/callback`;
 
 export type NativeRedirects = {
