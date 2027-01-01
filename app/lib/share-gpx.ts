@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
-export async function shareGpx(fileName: string, content: string) {
+export async function shareGpx(fileName: string, content: string, dialogTitle = 'Tour als GPX exportieren') {
   if (!await Sharing.isAvailableAsync()) {
     throw new Error('Dateien können auf diesem Gerät nicht geteilt werden.');
   }
@@ -12,6 +12,6 @@ export async function shareGpx(fileName: string, content: string) {
   const file = new File(directory, fileName);
   await file.write(content);
   await Sharing.shareAsync(file.uri, {
-    mimeType: 'application/gpx+xml', UTI: 'com.topografix.gpx', dialogTitle: 'Tour als GPX exportieren',
+    mimeType: 'application/gpx+xml', UTI: 'com.topografix.gpx', dialogTitle,
   });
 }

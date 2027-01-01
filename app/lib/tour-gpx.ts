@@ -1,4 +1,5 @@
 import type { TourPathEntry } from './api';
+import { isDriveTravelMode } from './tour-elevation';
 
 function xml(value: string) {
   // XML 1.0 disallows these control characters, even in escaped text.
@@ -27,28 +28,37 @@ export function parseTourGeometry(positionString?: string) {
   return points;
 }
 
-export type TourGpxMode = 'stages' | 'connected';
+/** `walks` leaves out driving legs and joins the walking legs between them. */
+export type TourGpxMode = 'stages' | 'connected' | 'walks';
 
 export function buildTourGpx(name: string, path: TourPathEntry[], exportMode: TourGpxMode = 'stages') {
   if (!path.length) {
     throw new Error('Für diese Tour sind noch keine Wegdaten verfügbar.');
   }
   const legs = [...path].sort((a, b) => a.rank - b.rank).map((entry) => {
-    const points = parseTourGeometry(entry.travelTime?.positionString);
-    const mode = entry.travelTime?.travelMode ?? '';
-    const type = /drive|car|motor|vehicle|auto/i.test(mode) ? 'driving' : 'hiking';
+    const type = isDriveTravelMode(entry.travelTime?.travelMode) ? 'driving' : 'hiking';
+    const points = exportMode === 'walks' && type === 'driving' ? [] : parseTourGeometry(entry.travelTime?.positionString);
     return { points, type };
   });
   const track = (title: string, points: ReturnType<typeof parseTourGeometry>, type?: string) =>
     `  <trk><name>${xml(title)}</name>${type ? `<type>${type}</type>` : ''}<trkseg>\n${
       points.map(point => `    <trkpt lat="${point.latitude}" lon="${point.longitude}"/>`).join('\n')
     }\n  </trkseg></trk>`;
-  const points = legs.flatMap(leg => leg.points).filter((point, index, all) =>
+  const join = (parts: typeof legs) => parts.flatMap(leg => leg.points).filter((point, index, all) =>
     index === 0 || point.latitude !== all[index - 1].latitude || point.longitude !== all[index - 1].longitude);
-  // A single track AND segment makes importers see one continuous tour. The UI
+  const walks = legs.reduce<(typeof legs)[]>((groups, leg, index) => {
+    if (leg.type === 'driving') return groups;
+    if (index === 0 || legs[index - 1].type === 'driving') groups.push([]);
+    groups[groups.length - 1].push(leg);
+    return groups;
+  }, []);
+  if (exportMode === 'walks' && !walks.length) throw new Error('Diese Tour enthält keine Wanderabschnitte.');
+  // A single track AND segment makes importers see one continuous tour. For `connected`, the UI
   // explicitly explains that this also joins gaps and includes driving legs.
-  const tracks = exportMode === 'connected'
-    ? [track(name, points, legs.every(leg => leg.type === legs[0].type) ? legs[0].type : undefined)]
+  const tracks = exportMode === 'walks'
+    ? walks.map((walk, index) => track(walks.length > 1 ? `${name} – Abschnitt ${index + 1}` : name, join(walk), 'hiking'))
+    : exportMode === 'connected'
+    ? [track(name, join(legs), legs.every(leg => leg.type === legs[0].type) ? legs[0].type : undefined)]
     : legs.map((leg, index) => track(`${name} – Etappe ${index + 1}`, leg.points, leg.type));
   // GPX 1.1 wants the name before the copyright of the data.
   const copyright = path.some((entry) => entry.travelTime?.source === 'osm')
