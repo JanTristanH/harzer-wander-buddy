@@ -6,6 +6,7 @@ import type {
   PointOfInterest,
   Stampbox,
 } from '@/lib/api';
+import { isStartPin, START_PIN_NAME, startPinCoordinate } from '@/lib/start-pin';
 import { formatRouteLeg } from '@/lib/tour-leg-format';
 
 export type RouteCoordinate = { latitude: number; longitude: number };
@@ -51,7 +52,8 @@ export function routeStopEntries(
     if (toPoi) stops.push({ id: toPoi, leg: fromPoi ? travelTime : null });
   }
   return stops.flatMap(({ id, leg }, index) => {
-    const point = byId.get(id);
+    const pin = startPinCoordinate(id);
+    const point = pin ? { ID: id, name: START_PIN_NAME, poiType: 'pin', ...pin } : byId.get(id);
     return point ? [{ point, position: index + 1, leg, isStart: index === 0 }] : [];
   });
 }
@@ -101,7 +103,7 @@ export function routeStopAccessibilityLabel(
       : 'Etappe unbekannt';
   return [`${role} ${formatRouteOrder(entry.position)}: ${routeStopTitle(entry.point)}`, status, leg]
     .filter(Boolean)
-    .join(', ') + '. Öffnen';
+    .join(', ') + (isStartPin(entry.point.ID) ? '' : '. Öffnen');
 }
 
 /** Place name without the national park marker of its stamp. */

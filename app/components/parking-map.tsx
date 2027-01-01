@@ -63,6 +63,55 @@ function dotProps() {
   return { anchor: { x: 0.5, y: 0.5 }, image: PARKING_DOT_IMAGE };
 }
 
+/** Stamps and parking spots as elements for `AppendOnlyMapChildren`, which does not look into components. */
+export function renderPlaceMarkers({ stamps, visited, suggestions, showDetails, selectedId, onPressStamp, onPressParking }: {
+  stamps: LocatedPoint[];
+  visited: ReadonlySet<string>;
+  suggestions: ParkingSuggestion[];
+  showDetails: boolean;
+  selectedId?: string;
+  onPressStamp?: (stamp: LocatedPoint) => void;
+  onPressParking?: (suggestion: ParkingSuggestion) => void;
+}) {
+  return [
+    ...(showDetails ? stamps : stamps.filter((stamp) => stamp.ID === selectedId)).map((stamp) => {
+      const kind = visited.has(stamp.ID) ? 'visited-stamp' : 'open-stamp';
+      return (
+        <Marker
+          key={`${stamp.ID}:${kind}`}
+          accessibilityLabel={`Stempel ${stamp.stampNumber} ${stamp.name}`}
+          pinType="regular"
+          {...pinProps(kind, stamp.stampNumber ?? '')}
+          appendOnly
+          coordinate={{ latitude: stamp.latitude, longitude: stamp.longitude }}
+          onPress={onPressStamp ? () => onPressStamp(stamp) : undefined}
+          selected={stamp.ID === selectedId}
+          tracksViewChanges={false}
+        />
+      );
+    }),
+    ...suggestions.map((suggestion) => {
+      const { point } = suggestion;
+      const isSelected = point.ID === selectedId;
+      const asPin = showDetails || isSelected;
+      return (
+        <Marker
+          key={`${point.ID}:${asPin ? 'pin' : 'dot'}`}
+          accessibilityLabel={parkingLabel(suggestion)}
+          pinType="parking"
+          {...(asPin ? pinProps('parking', 'P') : dotProps())}
+          appendOnly
+          coordinate={{ latitude: point.latitude, longitude: point.longitude }}
+          onPress={onPressParking ? () => onPressParking(suggestion) : undefined}
+          selected={isSelected}
+          tracksViewChanges={false}
+          zIndex={1}
+        />
+      );
+    }),
+  ];
+}
+
 type ParkingMapProps = {
   /** All parking spots, closest first if the position is known. */
   suggestions: ParkingSuggestion[];
@@ -115,38 +164,10 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
 
   const renderMarkers = (interactive: boolean, showDetails: boolean) => (
     <AppendOnlyMapChildren>
-      {showDetails ? stamps.map((stamp) => {
-        const kind = visited.has(stamp.ID) ? 'visited-stamp' : 'open-stamp';
-        return (
-          <Marker
-            key={`${stamp.ID}:${kind}`}
-            accessibilityLabel={`Stempel ${stamp.stampNumber} ${stamp.name}`}
-            pinType="regular"
-            {...pinProps(kind, stamp.stampNumber ?? '')}
-            appendOnly
-            coordinate={{ latitude: stamp.latitude, longitude: stamp.longitude }}
-            tracksViewChanges={false}
-          />
-        );
-      }) : null}
-      {suggestions.map((suggestion) => {
-        const { point } = suggestion;
-        const isSelected = interactive && selected?.point.ID === point.ID;
-        const asPin = showDetails || isSelected;
-        return (
-          <Marker
-            key={`${point.ID}:${asPin ? 'pin' : 'dot'}`}
-            accessibilityLabel={parkingLabel(suggestion)}
-            pinType="parking"
-            {...(asPin ? pinProps('parking', 'P') : dotProps())}
-            appendOnly
-            coordinate={{ latitude: point.latitude, longitude: point.longitude }}
-            onPress={interactive ? () => setSelected(suggestion) : undefined}
-            selected={isSelected}
-            tracksViewChanges={false}
-            zIndex={1}
-          />
-        );
+      {renderPlaceMarkers({
+        stamps, visited, suggestions, showDetails,
+        selectedId: interactive ? selected?.point.ID : undefined,
+        onPressParking: interactive ? setSelected : undefined,
       })}
     </AppendOnlyMapChildren>
   );

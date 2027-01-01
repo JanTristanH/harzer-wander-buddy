@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Pressable, Text, View } from 'react-native';
 import type { TourPathEntry } from '@/lib/api';
 import { buildTourGpx, type TourGpxMode } from '@/lib/tour-gpx';
+import { isSingleStopPath, isStartPin } from '@/lib/start-pin';
 import { shareGpx } from '@/lib/share-gpx';
 
 export function TourGpxExport({ name, path, disabled = false, onExported, renderTrigger }: {
@@ -29,8 +30,11 @@ export function TourGpxExport({ name, path, disabled = false, onExported, render
       setBusy(false);
     }
   }
+  if (isSingleStopPath(path)) return null;
   if (choosing) return <View style={styles.choices}>
     <Text style={styles.question}>Wie möchtest du exportieren?</Text>
+    {path.some(({ travelTime }) => isStartPin(travelTime?.fromPoi))
+      ? <Text style={styles.description}>Die Datei enthält auch deine Stecknadel. Achte darauf, an wen du sie weitergibst.</Text> : null}
     <Pressable accessibilityRole="button" accessibilityLabel="Verbundene Route"
       disabled={disabled || busy} accessibilityState={{ disabled: disabled || busy, busy }}
       onPress={() => void handleExport('connected')} style={[styles.choice, (disabled || busy) && styles.disabled]}>

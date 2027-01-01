@@ -22,7 +22,7 @@ export function TourStopRow({ order, title, notices, status, leg, accessibilityL
   return (
     <View style={styles.row}>
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole={onPress ? 'button' : undefined}
         accessibilityLabel={accessibilityLabel}
         disabled={!onPress}
         onPress={onPress}

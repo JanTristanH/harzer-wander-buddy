@@ -11,9 +11,15 @@ import { TOUR_PAGE_MAX_WIDTH, TourHeader } from '@/components/tour-header';
 import TourScreen from '@/components/tour-screen';
 import { RouteSourceNote } from '@/components/route-source-note';
 import { TourSheet, type TourSheetRef } from '@/components/tour-sheet';
+import { StartPinPicker } from '@/components/start-pin-picker';
 import { TourStopRow } from '@/components/tour-stop-row';
 import { formatRouteOrder } from '@/lib/tour-automation';
 import { canOfferParkingAsStart, insertStop, isRoundTrip, nearestStops, planTourInsertion, straightLineKm, suggestTourName } from '@/lib/tour-editing';
+import {
+  canSwapStops, isStartPin, removeStopAt, replaceStart, START_PIN_NAME, START_PIN_PRIVACY,
+  startPinCoordinate, startPinId,
+} from '@/lib/start-pin';
+import { START_PIN_IMAGE } from '@/lib/start-pin-image';
 import { formatDistance, formatDuration, formatRouteLeg } from '@/lib/tour-leg-format';
 import { formatTourElevation } from '@/lib/tour-elevation';
 import { buildGoogleMapsDirectionsUrl } from '@/lib/tour-links';
@@ -96,6 +102,8 @@ const MAP_EDGE_PADDING = {
   left: 48,
 };
 
+const START_UNREACHABLE =
+  'Von deiner Stecknadel führt kein Wanderweg zur Tour. Setze sie näher an einen Weg oder an die nächste Station.';
 const MIN_ZOOM_DELTA = 0.008;
 const MAX_ZOOM_DELTA = 1.2;
 const CAMERA_MIN_ZOOM = 2;
@@ -129,7 +137,7 @@ type Coordinate = {
   longitude: number;
 };
 
-type TourMapMarkerKind = 'visited-stamp' | 'open-stamp' | 'parking' | 'poi';
+type TourMapMarkerKind = 'visited-stamp' | 'open-stamp' | 'parking' | 'poi' | 'pin';
 
 type TourMapItem = {
   activeNotices?: string;
@@ -860,6 +868,7 @@ function TourEditor() {
   const [lastSaveErrorCode, setLastSaveErrorCode] = useState<403 | 404 | 422 | null>(null);
   const [blockingErrorCode, setBlockingErrorCode] = useState<403 | 404 | null>(null);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isChoosingStart, setIsChoosingStart] = useState(false);
   const [finishRequested, setFinishRequested] = useState(false);
   const [isRemoveVisitDialogOpen, setIsRemoveVisitDialogOpen] = useState(false);
   const [tourNameDraft, setTourNameDraft] = useState('');
@@ -1021,14 +1030,21 @@ function TourEditor() {
     return Array.from(itemsById.values());
   }, [mapData?.parkingSpots, mapData?.stamps]);
 
+  const startPin = isStartPin(draftPoiIds[0]) ? draftPoiIds[0] : null;
+  const startPinItem = useMemo<TourMapItem | null>(() => {
+    const coordinate = startPin && startPinCoordinate(startPin);
+    return coordinate
+      ? { ID: startPin, name: START_PIN_NAME, typeLabel: 'Frei gewählter Punkt', markerLabel: '', kind: 'pin', ...coordinate }
+      : null;
+  }, [startPin]);
   const mapItemById = useMemo(() => {
     const nextMap = new Map<string, TourMapItem>();
-    for (const item of allMapItems) {
+    for (const item of startPinItem ? [...allMapItems, startPinItem] : allMapItems) {
       nextMap.set(item.ID.toLowerCase(), item);
     }
 
     return nextMap;
-  }, [allMapItems]);
+  }, [allMapItems, startPinItem]);
 
   const draftPoiStats = useMemo(() => {
     const positionsById = new Map<string, number[]>();
@@ -1066,8 +1082,9 @@ function TourEditor() {
 
   const markerRenderStates = useMemo(
     () =>
-      mapItemsForRendering.map((item) => deriveMarkerRenderState(item, draftPoiStats.positionsById)),
-    [draftPoiStats.positionsById, mapItemsForRendering]
+      (startPinItem ? [...mapItemsForRendering, startPinItem] : mapItemsForRendering)
+        .map((item) => deriveMarkerRenderState(item, draftPoiStats.positionsById)),
+    [draftPoiStats.positionsById, mapItemsForRendering, startPinItem]
   );
   const overlayRenderSignature = useMemo(
     () =>
@@ -1911,8 +1928,15 @@ function TourEditor() {
           }
 
           if (nextError.status === 422) {
+            // The stops are fine when only the start cannot be reached, so say what to change.
+            const isStartUnreachable = isStartPin(poiIds[0]) && nextError.body.includes('TOUR_START_UNREACHABLE');
+            if (isStartUnreachable) return failRouteSave(START_UNREACHABLE);
             setLastSaveErrorCode(422);
             return failRouteSave('Route unvollständig berechenbar');
+          }
+
+          if (nextError.status >= 500 && isStartPin(poiIds[0])) {
+            return failRouteSave('Der Weg von deiner Stecknadel lässt sich gerade nicht berechnen. Versuche es später noch einmal.');
           }
 
           return failRouteSave(getReadableHttpErrorMessage(nextError) || 'Speichern fehlgeschlagen');
@@ -2055,6 +2079,10 @@ function TourEditor() {
         return;
       }
 
+      if (poiAutosaveDebounceTimeoutRef.current) {
+        clearTimeout(poiAutosaveDebounceTimeoutRef.current);
+        poiAutosaveDebounceTimeoutRef.current = null;
+      }
       const didSave = await performSave(draftPoiIds, { manual: true });
       if (!didSave) {
         void triggerHaptic('error');
@@ -2158,6 +2186,24 @@ function TourEditor() {
     moveMapTo(item, regionRef.current.latitudeDelta > OVERVIEW_DELTA);
   }, [addStop, leaveSearch, moveMapTo]);
 
+  const chooseStart = useCallback((id: string, name: string) => {
+    setIsChoosingStart(false);
+    const next = replaceStart(draftPoiIds, id, (stopId) => mapItemById.get(stopId.toLowerCase())?.kind === 'parking');
+    if (arraysEqual(next, draftPoiIds)) return;
+    changeStops(next, `${name} als Start gesetzt`);
+    const item = startPinCoordinate(id) ?? mapItemById.get(id.toLowerCase());
+    if (item) moveMapTo(item, regionRef.current.latitudeDelta > OVERVIEW_DELTA);
+    void triggerHaptic('poiAdded').catch(() => {});
+  }, [changeStops, draftPoiIds, mapItemById, moveMapTo]);
+  const openStartPicker = useCallback(() => {
+    if (editingBlocked) return;
+    Keyboard.dismiss();
+    setSelectedMapItemId(null);
+    setSelectedExternalPlace(null);
+    leaveSearch();
+    setIsChoosingStart(true);
+  }, [editingBlocked, leaveSearch]);
+
   const closeLoop = useCallback(() => {
     if (draftPoiIds.length < 2) return;
     changeStops([...draftPoiIds, draftPoiIds[0]], 'Rückweg zum Start hinzugefügt');
@@ -2169,7 +2215,7 @@ function TourEditor() {
 
   const removePoiAtIndex = useCallback((index: number) => {
     const name = mapItemById.get(draftPoiIds[index]?.toLowerCase() ?? '')?.name ?? 'Station';
-    changeStops(draftPoiIds.filter((_, currentIndex) => currentIndex !== index), `${name} entfernt`);
+    changeStops(removeStopAt(draftPoiIds, index), `${name} entfernt`);
   }, [changeStops, draftPoiIds, mapItemById]);
 
   const removeSelectedPoiVisitAtIndex = useCallback(
@@ -2253,7 +2299,7 @@ function TourEditor() {
 
   const movePoi = useCallback((index: number, direction: -1 | 1) => {
     const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= draftPoiIds.length) return;
+    if (!canSwapStops(draftPoiIds, index, targetIndex)) return;
     const next = [...draftPoiIds];
     [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
     changeStops(next, 'Reihenfolge geändert');
@@ -2449,6 +2495,11 @@ function TourEditor() {
     </View>
   ) : null;
 
+  const pressMarker = (item: TourMapItem) => {
+    if (item.kind === 'pin') openStartPicker();
+    else focusMapItemOnMap(item, { fromMap: true });
+  };
+
   const renderMap = (sheetHeight: number) => (
     <View
       testID="tour-map-card"
@@ -2493,17 +2544,17 @@ function TourEditor() {
             anchor={{ x: 0.5, y: 1 }}
             coordinate={state.coordinate}
             noticeBadge={parseActiveNotices(state.item.activeNotices).length > 0}
-            image={state.baseImage}
+            image={state.kind === 'pin' ? START_PIN_IMAGE : state.baseImage}
             pinType={state.item.kind === 'parking' ? 'parking' : state.item.stampType}
-            {...(Platform.OS === 'web' ? {
+            {...(Platform.OS === 'web' && state.kind !== 'pin' ? {
               selected: normalizedSelectedMapItemId === state.id.toLowerCase(),
               // The web map draws no overlay badges, so stops of the tour carry their order in the pin.
               pinColor: state.overlayKind === 'badge' ? colors.buddy.titleText : geometry.colors[state.baseImageKind],
               children: <Text>{state.overlayKind === 'badge' ? state.routeOrderLabel : state.baseImageLabel}</Text>,
             } : {})}
-            accessibilityLabel={`${state.item.markerLabel} • ${state.item.name}${parseActiveNotices(state.item.activeNotices).length ? ". Aktuelle Sperrung oder Meldung" : ""}`}
+            accessibilityLabel={`${[state.item.markerLabel, state.item.name].filter(Boolean).join(' • ')}${parseActiveNotices(state.item.activeNotices).length ? ". Aktuelle Sperrung oder Meldung" : ""}`}
             key={state.baseKey}
-            onPress={() => focusMapItemOnMap(state.item, { fromMap: true })}
+            onPress={() => pressMarker(state.item)}
             tracksViewChanges={false}
             appendOnly
             zIndex={markerBaseZIndex(state.kind)}
@@ -2545,7 +2596,7 @@ function TourEditor() {
               anchor={{ x: 0.5, y: 1 }}
               coordinate={state.coordinate}
               key={`${state.overlayKey}:badge:${state.routeOrderLabel ?? '--'}`}
-              onPress={() => focusMapItemOnMap(state.item, { fromMap: true })}
+              onPress={() => pressMarker(state.item)}
               tracksViewChanges={tracksOverlayViewChanges}
               accessibilityState={{ selected: isSelected }}
               selectionOverlay
@@ -2767,7 +2818,7 @@ function TourEditor() {
               ) : (
                 <Text testID="tour-map-instruction" style={styles.body}>
                   {draftPoiIds.length === 0
-                    ? 'Tippe auf der Karte auf deinen Startpunkt oder suche ihn oben.'
+                    ? 'Tippe auf der Karte auf deinen Startpunkt, suche ihn oben oder setze eine Stecknadel.'
                     : 'Startpunkt gewählt. Wähle jetzt dein nächstes Ziel.'}
                 </Text>
               )}
@@ -2814,12 +2865,20 @@ function TourEditor() {
               />
             </View>
           )}>
+          {!startPinItem && !editingBlocked ? (
+            <PageButton
+              icon="map-pin"
+              label={isEmptyDraft ? 'Stecknadel setzen' : 'Start mit Stecknadel setzen'}
+              onPress={openStartPicker}
+              style={styles.startPin}
+              variant="secondary"
+            />
+          ) : null}
           {renderNearbyStamps(isEmptyDraft ? 'Startpunkte in der Kartenmitte' : 'Als Nächstes in der Nähe')}
           {draftPoiIds.length > 0 ? <Text accessibilityRole="header" style={styles.sectionTitle}>Stationen</Text> : null}
           {draftPoiIds.map((poiId, index) => {
             const item = mapItemById.get(poiId.toLowerCase());
             const title = item?.name || poiId;
-            const last = index === draftPoiIds.length - 1;
             return (
               <TourStopRow
                 key={`${poiId}-${index}`}
@@ -2828,11 +2887,17 @@ function TourEditor() {
                 notices={item?.activeNotices}
                 status={item?.typeLabel || 'Unbekannt'}
                 leg={index > 0 ? formatRouteLeg(routeLegMetricsByArrivalIndex[index] ?? null) : 'Startpunkt'}
-                onPress={item ? () => focusMapItemOnMap(item) : undefined}
+                onPress={!item || (item.kind === 'pin' && editingBlocked) ? undefined : () => item.kind === 'pin' ? openStartPicker() : focusMapItemOnMap(item)}
                 actions={editingBlocked ? null : (
                   <View style={styles.stopActions}>
-                    <StopAction icon="arrow-up" label={`${title} nach oben verschieben`} disabled={index === 0} onPress={() => movePoi(index, -1)} />
-                    <StopAction icon="arrow-down" label={`${title} nach unten verschieben`} disabled={last} onPress={() => movePoi(index, 1)} />
+                    {item?.kind === 'pin' ? (
+                      <StopAction icon="move" label="Stecknadel auf der Karte verschieben" onPress={openStartPicker} />
+                    ) : (
+                      <>
+                        <StopAction icon="arrow-up" label={`${title} nach oben verschieben`} disabled={!canSwapStops(draftPoiIds, index, index - 1)} onPress={() => movePoi(index, -1)} />
+                        <StopAction icon="arrow-down" label={`${title} nach unten verschieben`} disabled={!canSwapStops(draftPoiIds, index, index + 1)} onPress={() => movePoi(index, 1)} />
+                      </>
+                    )}
                     <StopAction icon="trash-2" label={`${title} entfernen`} danger onPress={() => removePoiAtIndex(index)} />
                   </View>
                 )}
@@ -2842,6 +2907,7 @@ function TourEditor() {
           {hasRoute && !editingBlocked && draftPoiIds[0].toLowerCase() !== draftPoiIds[draftPoiIds.length - 1].toLowerCase() ? (
             <PageButton icon="corner-up-left" label="Zurück zum Start" onPress={closeLoop} style={styles.closeLoop} variant="secondary" />
           ) : null}
+          {startPinItem ? <Text style={styles.details}>{START_PIN_PRIVACY}</Text> : null}
           {hasRoute ? (
             <Text style={styles.details}>
               {[formatTourElevation(tourMetrics, ' · '), `${tourMetrics.newStampCountForUser ?? 0} neue Stempel für dich`]
@@ -2948,6 +3014,17 @@ function TourEditor() {
         ) : null}
       </View>
 
+      {isChoosingStart ? (
+        <StartPinPicker
+          isOffline={isOffline}
+          note={START_PIN_PRIVACY}
+          onChoosePin={(coordinate) => chooseStart(startPinId(coordinate), START_PIN_NAME)}
+          onChoosePlace={(point) => chooseStart(point.ID, point.name)}
+          onClose={() => setIsChoosingStart(false)}
+          pin={startPinItem}
+          region={routeRegion}
+        />
+      ) : null}
       <Modal
         animationType="fade"
         onRequestClose={closeRemoveVisitDialog}
@@ -3120,6 +3197,7 @@ const useStyles = themedStyles((colors) => ({
   stopActions: { flexDirection: 'row' },
   stopAction: { width: 40, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
   closeLoop: { marginTop: 14 },
+  startPin: { marginBottom: 14 },
   footer: { flexDirection: 'row', gap: 10 },
   footerButton: { flex: 1 },
 

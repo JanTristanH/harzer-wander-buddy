@@ -761,6 +761,33 @@ describe("parking suggestions", () => {
     expect(prompt).not.toHaveBeenCalled();
   });
 
+  it("starts at a pin set on the map, or at a marker tapped there", async () => {
+    await render(<AutomaticTourScreen />);
+    await fireEvent.press(screen.getByText("Stecknadel auf der Karte setzen"));
+    await fireEvent(screen.getByTestId("start-map"), "regionChangeComplete",
+      { latitude: 51.805, longitude: 10.57, latitudeDelta: 0.02, longitudeDelta: 0.02 });
+    await fireEvent.press(screen.getByText("Hier starten"));
+    expect(await screen.findByText("Wie viel Zeit hast du?")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Vorheriger Schritt"));
+    expect(screen.getByText("Stecknadel")).toBeTruthy();
+
+    await fireEvent.press(screen.getByText("Stecknadel verschieben"));
+    const showsPin = () => screen.queryByTestId("start-pin") !== null;
+    const moveMap = (longitude: number, delta: number) => fireEvent(screen.getByTestId("start-map"), "regionChangeComplete",
+      { latitude: 51.805, longitude, latitudeDelta: delta, longitudeDelta: delta });
+    await fireEvent.press(screen.getByLabelText(/^Parkplatz am Wald, Nächster Stempel: 17 /));
+    // Zooming shifts the center but keeps the choice, moving the map returns to the pin.
+    await moveMap(10.574, 0.01);
+    expect(showsPin()).toBe(false);
+    await moveMap(10.578, 0.01);
+    expect(showsPin()).toBe(true);
+    await fireEvent.press(screen.getByLabelText(/^Parkplatz am Wald, Nächster Stempel: 17 /));
+    await fireEvent.press(screen.getByText("Hier starten"));
+    await fireEvent.press(await screen.findByLabelText("Vorheriger Schritt"));
+    expect(screen.getByText("Parkplatz am Wald")).toBeTruthy();
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
   it("sorts by distance when the location was already granted", async () => {
     permission.mockResolvedValue({ granted: true, status: "granted" } as Location.LocationPermissionResponse);
     lastKnown.mockResolvedValue({ coords: { latitude: 51.81, longitude: 10.6 } } as Location.LocationObject);

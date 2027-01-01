@@ -83,6 +83,7 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   ]);
   await INSERT.into('hwb.db.StampNotes').entries({ ID: cds.utils.uuid(), stamp_ID: stampId, createdBy: id, note: 'Private' });
   await INSERT.into('hwb.db.Tours').entries({ ID: tourId, createdBy: id, name: 'Private tour' });
+  await INSERT.into('hwb.db.TourStarts').entries({ tour_ID: tourId, createdBy: id, latitude: 51.5, longitude: 10.5, legs: '[]' });
   await INSERT.into('hwb.db.TravelTimes').entries({ ID: travelId });
   await INSERT.into('hwb.db.Tour2TravelTime').entries({ tour_ID: tourId, travelTime_ID: travelId });
   await INSERT.into('hwb.db.Attachments_local').entries([
@@ -106,6 +107,7 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   assert.deepEqual(data.StampNotices.map(n => n.message), ['Own']);
   assert.equal(data.Stampings.length, 1);
   assert.equal(data.StampNotes[0].note, 'Private');
+  assert.deepEqual(data.TourStarts.map(start => [start.tour_ID, Number(start.latitude)]), [[tourId, 51.5]]);
   assert.deepEqual(data.Attachments_local.map(row => row.ID), [imageId]);
   assert.deepEqual(Buffer.from(data.Attachments_local[0].content, 'base64'), image);
   assert.equal((await action('deleteMyAccount', { confirmation: 'no' })).status, 400);
@@ -119,7 +121,7 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   assert.equal(booklet.name, 'Shared booklet');
   assert.equal(booklet.createdBy, null);
   assert.equal(booklet.modifiedBy, null);
-  for (const entity of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'ContentReports']) {
+  for (const entity of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'TourStarts', 'Attachments_local', 'RouteCalculationRequest', 'ContentReports']) {
     assert.deepEqual(await SELECT.from(`hwb.db.${entity}`).where({ createdBy: id }), [], entity);
   }
   const foreignNotice = await SELECT.one.from('hwb.db.StampNotices').where({ createdBy: 'other' });

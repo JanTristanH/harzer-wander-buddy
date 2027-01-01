@@ -28,7 +28,8 @@ import { triggerHaptic } from "@/lib/haptics-preferences";
 import { useHikingGroup } from "@/lib/hiking-group";
 import { getTourCreator, normalizeUserId } from "@/lib/tour-creator";
 import { routeStops } from "@/lib/tour-automation";
-import { showMessage } from "@/lib/confirm-action";
+import { isSingleStopPath, isStartPin, START_PIN_PRIVACY } from "@/lib/start-pin";
+import { confirmAction, showMessage } from "@/lib/confirm-action";
 import { handTourToKomoot, komootDrivingNote, komootTexts } from "@/lib/komoot";
 import type { HikingRouteResult } from "@/lib/api";
 export default function TourScreen({ Editor }: { Editor: React.ComponentType }) {
@@ -97,7 +98,10 @@ function SavedTour({ id }: { id: string }) {
     elevationIncomplete: t.elevationIncomplete,
   };
   const own = Boolean(sub && t.createdBy === sub);
+  const startsAtPin = data.path.some(({ travelTime }) => isStartPin(travelTime?.fromPoi));
+  // The pin can be a home address and stays out of the link; Google starts at the current position anyway.
   const locations = routeStops(route, points)
+    .filter((p) => !isStartPin(p.ID))
     .filter(
       (p) => typeof p.latitude === "number" && typeof p.longitude === "number",
     )
@@ -105,6 +109,8 @@ function SavedTour({ id }: { id: string }) {
   // Navigation would silently skip the stops of a leg without route data.
   const incomplete = data.path.some((leg) => !leg.travelTime);
   const url = incomplete ? undefined : buildGoogleMapsDirectionsUrl(locations);
+  const hasWalk = !isSingleStopPath(data.path);
+  const navigateLabel = startsAtPin ? "Zu den Stationen navigieren" : "Ganze Tour starten";
   const closeMenu = () => {
     setMenu(false);
     setConfirm(false);
@@ -129,6 +135,15 @@ function SavedTour({ id }: { id: string }) {
     } finally {
       setHandingOver(false);
     }
+  };
+  const startHandOver = () => {
+    if (!startsAtPin) return void handOver();
+    confirmAction({
+      title: "Stecknadel mit übergeben?",
+      message: "Die Datei enthält auch deine Stecknadel. Achte darauf, wer die Tour in Komoot sehen kann.",
+      confirmText: "Übergeben",
+      onConfirm: () => void handOver(),
+    });
   };
   const navigate = () => {
     if (url)
@@ -177,11 +192,15 @@ function SavedTour({ id }: { id: string }) {
           points={points}
           title={t.name}
           creator={getTourCreator(t, normalizeUserId(sub), currentUserProfile)}
-          primaryLabel={komoot.action}
-          onPrimary={() => void handOver()}
+          primaryLabel={hasWalk ? komoot.action : url ? navigateLabel : "Zurück zu Touren"}
+          onPrimary={hasWalk ? startHandOver : url ? navigate : goBack}
           // A refetch after an edit may still show the previous route.
           busy={handingOver || isFetching}
-          description={[komoot.description, komootDrivingNote(data.path)].filter(Boolean).join(" ")}
+          description={[
+            startsAtPin && `${START_PIN_PRIVACY} Auch die Navigation führt nur zu den Stationen. Die Datei für Komoot und der GPX-Export enthalten den ganzen Weg mit der Stecknadel.`,
+            hasWalk && komoot.description,
+            komootDrivingNote(data.path),
+          ].filter(Boolean).join(" ")}
           parametersLabel="Tour bearbeiten"
           parametersDisabled={!canPerformWrites}
           onParameters={own ? () => router.setParams({ edit: "1" }) : undefined}
@@ -193,8 +212,8 @@ function SavedTour({ id }: { id: string }) {
                 ? "Für mindestens einen Abschnitt fehlen die Wegdaten. Die Tour wird deshalb unvollständig angezeigt."
                 : undefined
           }
-          secondaryLabel="Ganze Tour starten"
-          onSecondary={url ? navigate : undefined}
+          secondaryLabel={navigateLabel}
+          onSecondary={hasWalk && url ? navigate : undefined}
         />
         <Modal
           transparent

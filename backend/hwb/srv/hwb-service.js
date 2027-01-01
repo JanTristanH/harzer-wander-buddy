@@ -21,6 +21,7 @@ const { buildCurrentValidityFilter } = require('./current-validity-filter');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview, parseRouteCoordinates } = require('./tour-preview');
 const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = require('./tour-elevation');
+const { readTourStart, buildStartLegs, toStartRow, addStartToTotals, addOwnStarts, readOnlyStops, deleteTourStart } = require('./tour-start');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 const { brouterUrl, fetchBRouterRoute, routeElevations } = require('./brouter');
@@ -102,7 +103,11 @@ module.exports = class api extends cds.ApplicationService {
       const entities = cds.entities('hwb.db');
       await DELETE.from(entities.Tour2TravelTime).where({ tour_ID: req.data.ID });
       await upsertTourDetailsById(req.data, entities);
+      // The start belongs to the route that was just replaced.
+      await deleteTourStart(req.data.ID);
     });
+
+    this.after('DELETE', 'Tours', (_, req) => deleteTourStart(req.data.ID));
 
     this.on('calculateTravelTimesNNearestNeighbors', calculateTravelTimesNNearestNeighbors.bind(this))
 
@@ -373,6 +378,7 @@ async function onTourRead(req, next) {
   await ensureTourPreviews(db, tours);
   compactTourPathGeometries(tours);
   const result = await addGroupDetailsToTours(db, tours, groupUserIds, req.user.id);
+  await addOwnStarts(result, req.user.id);
 
   return bReturnOnlyFirst ? result[0] : result;
 }
@@ -443,6 +449,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
     if (!linksByTour.has(link.tour_ID)) linksByTour.set(link.tour_ID, []);
     linksByTour.get(link.tour_ID).push(link);
   }
+  const onlyStops = await readOnlyStops(tourIds.filter(id => !linksByTour.has(id)));
 
   for (const tour of tours) {
     tour.groupSize = groupUserIds.length;
@@ -453,7 +460,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
       const tourEdges = [...new Set(tourLinks.map(link => link.travelTime_ID))]
         .map(id => edgeById.get(id)).filter(Boolean);
       // Both ends, because the leg before may be missing.
-      toPois = tourEdges.flatMap(edge => [edge.fromPoi, edge.toPoi]);
+      toPois = onlyStops.get(tour.ID) ?? tourEdges.flatMap(edge => [edge.fromPoi, edge.toPoi]);
       tour.elevationIncomplete = isTourElevationIncomplete(tour, tourEdges);
     }
     Object.assign(tour, summarizeTourStamps(stampProgress, toPois || [], currentUserId, groupUserIds));
@@ -810,11 +817,12 @@ function upsertTourDetailsById(req, entities) {
 async function deleteSpotWithRoutes(req) {
   let poiIdToDelete = req.data.SpotId
   const full = cds.entities('hwb.db');
-  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, Tours } = full;
+  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, TourStarts, Tours } = full;
 
   const links = await SELECT.distinct.from(Tour2TravelTime).columns('tour_ID').where({
     travelTime_ID: { in: SELECT.from(TravelTimes).columns('ID').where({ fromPoi: poiIdToDelete }).or({ toPoi: poiIdToDelete }) }
   });
+  links.push(...await SELECT.from(TourStarts).columns('tour_ID').where({ onlyStop: poiIdToDelete }));
   // Links of deleted tours may remain, so only count tours that still exist.
   const tours = links.length
     ? await SELECT.from(Tours).columns('ID').where({ ID: { in: links.map(link => link.tour_ID) } }) : [];
@@ -850,7 +858,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   let poiList = req.data.POIList;
 
   const { typedTravelTimes } = getApiEntities(this) || {};
-  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, Tours, Stampings } = cds.entities('hwb.db');
+  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, Tours, TourStarts, Stampings } = cds.entities('hwb.db');
   if (!typedTravelTimes) {
     req.error(500, "Unable to resolve travel time view.");
     return;
@@ -874,14 +882,22 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     return;
   }
 
+  let start;
+  try {
+    start = readTourStart(req.data);
+  } catch (error) {
+    req.error(error.status, error.message);
+    return;
+  }
   let aPois = poiList.split(";").filter(p => !!p);
   aPois = removeAdjacentDuplicates(aPois);
-  if (aPois.length < 2) {
+  // A start of its own already is the first of the two places.
+  if (aPois.length < (start ? 1 : 2)) {
     req.error(400, "At least 2 POIs are required to create a tour.");
     return;
   }
   // Check the whole list first: every missing segment costs a Google request.
-  if (aPois.length - 1 > MAX_TOUR_SEGMENTS) {
+  if (aPois.length - 1 + (start ? 1 + start.returns : 0) > MAX_TOUR_SEGMENTS) {
     req.error(400, `A tour can contain at most ${MAX_TOUR_SEGMENTS} route segments.`);
     return;
   }
@@ -997,6 +1013,21 @@ async function handleTourByPOIList(req, options = { persist: true }) {
       break; // The tour cannot be saved, so do not pay for its other segments.
     }
   }
+  let startLegs = [];
+  if (start) {
+    const stopOf = id => oStampBoxById[id] ?? oParkingSpotsById[id];
+    try {
+      startLegs = await buildStartLegs({
+        tourId: id, start, first: stopOf(aPois[0]), last: stopOf(aPois.at(-1)),
+        stored: await SELECT.one.from(TourStarts).where({ tour_ID: id }),
+        distanceBetween: (a, b) => distanceInMeters(Number(a.latitude), Number(a.longitude), Number(b.latitude), Number(b.longitude)),
+        calculateWalk: (from, to, connect) => calculateStartWalk(from, to, connect, routeBudget),
+      });
+    } catch (error) {
+      if (!error.code?.startsWith?.('TOUR_START_')) throw error;
+      return req.reject(error);
+    }
+  }
   // Persist newly calculated travel times only for update calls.
   if (aNeededTravelTimes.length > 0) {
     if (persist) {
@@ -1014,7 +1045,9 @@ async function handleTourByPOIList(req, options = { persist: true }) {
 
   if (persist) {
     await DELETE.from(Tour2TravelTime).where({ tour_ID: id });
-    await INSERT(aTour2TravelTime).into(Tour2TravelTime);
+    if (aTour2TravelTime.length) await INSERT(aTour2TravelTime).into(Tour2TravelTime);
+    await deleteTourStart(id);
+    if (start) await INSERT(toStartRow(id, req.user.id, start, startLegs, aPois.length === 1 ? aPois[0] : null)).into(TourStarts);
   }
 
   const orderedTour2TravelTime = [...aTour2TravelTime].sort((a, b) => (a.rank || 0) - (b.rank || 0));
@@ -1070,6 +1103,12 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     ...link,
     travelTime: travelTimesById.get(link.travelTime_ID)
   }));
+  if (start) {
+    // Only for the answer to the owner; the stored tour and its totals do not contain the start.
+    addStartToTotals(oTour, toStartRow(id, req.user.id, start, startLegs));
+    delete oTour.elevationIncomplete;
+    oTour.path = [startLegs[0], ...oTour.path, ...startLegs.slice(1)];
+  }
   return oTour;
 
   function getRankedTour2TravelTimes(aRelevantTravelTimes, aPois, tourId) {
@@ -1605,6 +1644,34 @@ async function getRouteToStampFromPosition(req) {
     source: isStraightLine ? null : route.source ?? null,
     isStraightLine
   };
+}
+
+/** Walk from or to the start of a tour. `connect` adds the start itself to the line or refuses it with null. */
+async function calculateStartWalk(from, to, connect, routeBudget) {
+  const response = await calculateRoute(from, to, 'walk', routeBudget, { ownServerOnly: true });
+  if (!response && routeBudget.failure) throw routeBudget.failure;
+  // No answer does not mean that there is no way.
+  if (!response && (routeBudget.brouterFailures || !routeBudget.useBRouter)) {
+    throw Object.assign(new Error('Der Weg von deiner Stecknadel lässt sich gerade nicht berechnen. Versuche es später noch einmal.'),
+      { status: 503, code: 'TOUR_START_UNAVAILABLE' });
+  }
+  const route = response?.routes?.[0];
+  const line = route?.polyline?.geoJsonLinestring?.coordinates;
+  const connected = line?.length > 1 ? connect(line) : null;
+  if (!connected) return null;
+  const distanceMeters = Math.round(Number(route.distanceMeters) + connected.gap);
+  const walk = {
+    distanceMeters, durationSeconds: estimateWalkingDurationSeconds(distanceMeters),
+    positionString: mapPolyLineToPositionString(connected.coordinates),
+    elevationGain: null, elevationLoss: null, source: response.source ?? null,
+  };
+  // Only with the elevations of the route: asking Google for them would put the start into a web address.
+  if (route[routeElevations]) {
+    const { elevationGain, elevationLoss } = await addElevationProfileToTravelTime(
+      { positionString: walk.positionString }, route[routeElevations]);
+    Object.assign(walk, { elevationGain: elevationGain ?? null, elevationLoss: elevationLoss ?? null });
+  }
+  return walk;
 }
 
 function roundedOrNull(value) {

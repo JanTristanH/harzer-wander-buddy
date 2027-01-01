@@ -17,6 +17,7 @@ import {
   odataEtagCache,
   PUBLIC_ETAG_SCOPE,
 } from '@/lib/odata-etag-cache';
+import { splitStartPin, startPinId } from '@/lib/start-pin';
 import { jwtDecode } from 'jwt-decode';
 import buildODataQuery, { type QueryOptions } from 'odata-query';
 import type { BadgeAlbum, BadgeSelection } from '@/lib/badge-types';
@@ -190,6 +191,8 @@ type TravelTimeRow = {
   elevationLoss?: number;
   source?: string | null;
 };
+
+type TourStartRow = { tour_ID?: string; latitude?: number | string; longitude?: number | string; legs?: string | null };
 
 type TourPathRow = {
   tour_ID?: string;
@@ -3121,8 +3124,49 @@ export async function fetchTourPath(accessToken: string, tourId: string) {
 
   // A failed refresh must reject so React Query retains an existing offline path.
   // Only a successful empty response represents a tour with no route segments.
-  const rows = await fetchTourPathRows(accessToken, `tour_ID eq ${normalizedTourId}`, 600);
-  return rows.map(row => normalizeTourPathEntry(row)).sort((left, right) => left.rank - right.rank);
+  const filter = `tour_ID eq ${normalizedTourId}`;
+  const [rows, startLegs] = await Promise.all([
+    fetchTourPathRows(accessToken, filter, 600),
+    fetchTourStartLegs(accessToken, filter),
+  ]);
+  const path = [...rows.map(row => normalizeTourPathEntry(row)), ...startLegs];
+  return path.length
+    ? path.sort((left, right) => left.rank - right.rank)
+    : fetchSingleStops(accessToken, [normalizedTourId]);
+}
+
+/** Others see a tour from a start to a single stop without any walk, but still with this stop. */
+async function fetchSingleStops(accessToken: string, tourIds: string[]) {
+  const rows = await fetchCollection<{ tour_ID: string; onlyStop: string }>(accessToken, 'TourSingleStops', [
+    ['$select', 'tour_ID,onlyStop'],
+    ['$filter', `tour_ID in (${tourIds.join(',')})`],
+  ]);
+  return rows.map(({ tour_ID, onlyStop }) => normalizeTourPathEntry({
+    tour_ID, rank: 0, travelTime: { ID: `stop:${tour_ID}`, toPoi: onlyStop },
+  }));
+}
+
+/** The walks from and to the own, freely chosen start of tours. Others get none of them. */
+async function fetchTourStartLegs(accessToken: string, filter: string) {
+  const starts = await fetchCollection<TourStartRow>(accessToken, 'TourStarts', [
+    ['$select', 'tour_ID,latitude,longitude,legs'],
+    ['$filter', filter],
+  ]);
+  return starts.flatMap(({ tour_ID, latitude, longitude, legs }) => typeof legs !== 'string' ? [] : withStartPin(
+    (JSON.parse(legs) as TourPathRow[]).map(row => normalizeTourPathEntry(row)),
+    safeTrim(tour_ID),
+    { latitude: Number(latitude), longitude: Number(longitude) }
+  ));
+}
+
+/** The server names the start of a tour by the ID of the tour. */
+function withStartPin(path: TourPathEntry[], tourId: string, start: { latitude: number; longitude: number }) {
+  const pin = startPinId(start);
+  const named = (id?: string) => id?.toLowerCase() === tourId.toLowerCase() ? pin : id;
+  return path.map((entry) => entry.travelTime ? {
+    ...entry,
+    travelTime: { ...entry.travelTime, fromPoi: named(entry.travelTime.fromPoi), toPoi: named(entry.travelTime.toPoi) },
+  } : entry);
 }
 
 function fetchTourPathRows(accessToken: string, filter: string, top: number) {
@@ -3143,14 +3187,20 @@ const TOUR_PATHS_ROW_LIMIT = 1000;
 
 /** Loads the paths of several tours at once. Every requested tour gets an entry, also without segments. */
 export async function fetchTourPaths(accessToken: string, tourIds: string[]) {
-  const rows = await fetchTourPathRows(accessToken, `tour_ID in (${tourIds.join(',')})`, TOUR_PATHS_ROW_LIMIT);
+  const filter = `tour_ID in (${tourIds.join(',')})`;
+  const [rows, startLegs] = await Promise.all([
+    fetchTourPathRows(accessToken, filter, TOUR_PATHS_ROW_LIMIT),
+    fetchTourStartLegs(accessToken, filter),
+  ]);
   // A full response may lack segments of any tour in it.
   if (rows.length >= TOUR_PATHS_ROW_LIMIT) {
     throw Object.assign(new Error('Too many route segments for one request'), { name: 'TruncatedResponseError' });
   }
   const paths = new Map<string, TourPathEntry[]>(tourIds.map(id => [id, []]));
-  for (const entry of rows.map(row => normalizeTourPathEntry(row))) paths.get(entry.tour_ID)?.push(entry);
+  for (const entry of [...rows.map(row => normalizeTourPathEntry(row)), ...startLegs]) paths.get(entry.tour_ID)?.push(entry);
   for (const path of paths.values()) path.sort((left, right) => left.rank - right.rank);
+  const empty = tourIds.filter(id => !paths.get(id)?.length);
+  if (empty.length) for (const entry of await fetchSingleStops(accessToken, empty)) paths.get(entry.tour_ID)?.push(entry);
   return paths;
 }
 
@@ -3173,20 +3223,24 @@ export async function updateTourByPOIList(
   accessToken: string,
   payload: {
     TourID: string;
+    /** May begin and end with a start pin. */
     POIList: string;
   }
 ) {
+  const { stopIds, start } = splitStartPin(safeTrim(payload.POIList).split(';'));
   const response = await mutateOData<unknown>(accessToken, buildUrl('updateTourByPOIList'), {
     method: 'POST',
     body: JSON.stringify({
       TourID: safeTrim(payload.TourID),
-      POIList: safeTrim(payload.POIList),
+      POIList: stopIds.join(';'),
+      ...(start && { latitudeStart: start.latitude, longitudeStart: start.longitude, returnToStart: start.returns }),
     }),
   });
 
   const parsed = parseODataFunctionResult<unknown>(response, 'updateTourByPOIList');
   void prepareTourPreviewImage(safeTrim(payload.TourID));
-  return normalizeTourUpdateResponse(parsed);
+  const update = normalizeTourUpdateResponse(parsed);
+  return start ? { ...update, path: withStartPin(update.path, safeTrim(payload.TourID), start) } : update;
 }
 
 export async function fetchAllPointsOfInterest(accessToken: string) {

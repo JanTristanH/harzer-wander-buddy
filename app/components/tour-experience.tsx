@@ -24,6 +24,7 @@ import {
   routeStopStatus,
   routeStopTitle,
 } from '@/lib/tour-automation';
+import { isStartPin } from '@/lib/start-pin';
 import { formatTourElevation } from '@/lib/tour-elevation';
 import type { TourCreator } from '@/lib/tour-creator';
 
@@ -141,7 +142,7 @@ export function TourExperience({
             status={status}
             leg={routeStopLegLabel(entry)}
             accessibilityLabel={routeStopAccessibilityLabel(entry, position, stops.length, status)}
-            onPress={() =>
+            onPress={isStartPin(point.ID) ? undefined : () =>
               router.push(`/${point.poiType === 'parking' ? 'parking' : 'stamps'}/${encodeURIComponent(point.ID)}` as never)
             }
           />

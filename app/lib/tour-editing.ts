@@ -103,7 +103,7 @@ function shortenPlace(place: string, limit: number) {
 export function suggestTourName(stopIds: string[], stops: (TourStop | null)[]) {
   const namesOf = (parking: boolean) => [...new Set(stops.flatMap((stop) => {
     // Places without a name of their own carry their ID.
-    if (!stop || stop.name === stop.ID || (stop.kind === 'parking') !== parking) return [];
+    if (!stop || stop.kind === 'pin' || stop.name === stop.ID || (stop.kind === 'parking') !== parking) return [];
     const name = parking ? parkingTown(stop.name) : placeName(stop.name).replace(/\s*\([^)]*\)$/, '').trim();
     return name ? [name] : [];
   }))];
@@ -125,12 +125,13 @@ export function suggestTourName(stopIds: string[], stops: (TourStop | null)[]) {
 
 /**
  * A parking spot added as the last stop is usually where the car stands, so it can be the
- * start as well. Unknown first stops are not asked about.
+ * start as well. Unknown first stops and a chosen pin are not asked about.
  */
 export function canOfferParkingAsStart(stops: ({ kind: string } | null)[], point: { kind: string }, index: number) {
   return point.kind === 'parking' &&
     stops.length > 0 &&
     index === stops.length &&
     stops[0] !== null &&
-    stops[0].kind !== 'parking';
+    stops[0].kind !== 'parking' &&
+    stops[0].kind !== 'pin';
 }
