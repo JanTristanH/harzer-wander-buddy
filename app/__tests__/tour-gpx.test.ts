@@ -58,3 +58,15 @@ test('names OpenStreetMap only for routes calculated with its data', () => {
   expect(buildTourGpx('Harz', [leg(1), osm]).content)
     .toContain('</name><copyright author="OpenStreetMap-Mitwirkende"><license>https://www.openstreetmap.org/copyright</license></copyright>');
 });
+
+test('leaves out driving legs for Komoot and keeps each walk in one track', () => {
+  const path = [leg(3, '11;52;0;11.1;52.1;0'), leg(2, '', 'drive'), leg(1), leg(0, '10;51;0;10.1;51.1;0')];
+  const { content } = buildTourGpx('Harz', path, 'walks');
+  expect(content.match(/<trk>/g)).toHaveLength(2);
+  expect(content.match(/<trkpt /g)).toHaveLength(5);
+  expect(content).toContain('<name>Harz – Abschnitt 2</name><type>hiking</type>');
+  expect(content).not.toContain('driving');
+  expect(buildTourGpx('Harz', path.slice(1), 'walks').content).toContain('<trk><name>Harz</name>');
+  expect(() => buildTourGpx('Harz', [leg(1, '', 'drive')], 'walks')).toThrow();
+  expect(() => buildTourGpx('Harz', [leg(1), leg(2, '')], 'walks')).toThrow();
+});

@@ -28,13 +28,15 @@ import { triggerHaptic } from "@/lib/haptics-preferences";
 import { useHikingGroup } from "@/lib/hiking-group";
 import { getTourCreator, normalizeUserId } from "@/lib/tour-creator";
 import { routeStops } from "@/lib/tour-automation";
+import { showMessage } from "@/lib/confirm-action";
+import { handTourToKomoot, komootDrivingNote, komootTexts } from "@/lib/komoot";
 import type { HikingRouteResult } from "@/lib/api";
 export default function TourScreen({ Editor }: { Editor: React.ComponentType }) {
   const params = useLocalSearchParams<{ id?: string; edit?: string }>();
   return params.edit === "1" || params.edit === "true" ? (
     <Editor />
   ) : (
-    <SavedTour id={String(params.id ?? "")} />
+    <SavedTour key={params.id} id={String(params.id ?? "")} />
   );
 }
 function SavedTour({ id }: { id: string }) {
@@ -53,7 +55,8 @@ function SavedTour({ id }: { id: string }) {
   const remove = useDeleteTourMutation(id);
   const [menu, setMenu] = useState(false),
     [confirm, setConfirm] = useState(false),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [handingOver, setHandingOver] = useState(false);
   const goBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace("/tours" as never);
@@ -114,6 +117,19 @@ function SavedTour({ id }: { id: string }) {
       url,
     }).catch(() => setNotice("Die Tour konnte nicht geteilt werden."));
   };
+  const komoot = komootTexts();
+  const handOver = async () => {
+    setNotice("");
+    setHandingOver(true);
+    try {
+      await handTourToKomoot(t.name, data.path);
+      setNotice(komoot.next);
+    } catch (error) {
+      showMessage("Übergabe an Komoot nicht möglich", error instanceof Error ? error.message : "Bitte versuche es erneut.");
+    } finally {
+      setHandingOver(false);
+    }
+  };
   const navigate = () => {
     if (url)
       void Linking.openURL(url).catch(() =>
@@ -161,14 +177,14 @@ function SavedTour({ id }: { id: string }) {
           points={points}
           title={t.name}
           creator={getTourCreator(t, normalizeUserId(sub), currentUserProfile)}
-          disabled={own && !canPerformWrites}
-          primaryLabel={
-            own
-              ? "Tour bearbeiten"
-              : url
-                ? "Ganze Tour starten"
-                : "Zurück zu Touren"
-          }
+          primaryLabel={komoot.action}
+          onPrimary={() => void handOver()}
+          // A refetch after an edit may still show the previous route.
+          busy={handingOver || isFetching}
+          description={[komoot.description, komootDrivingNote(data.path)].filter(Boolean).join(" ")}
+          parametersLabel="Tour bearbeiten"
+          parametersDisabled={!canPerformWrites}
+          onParameters={own ? () => router.setParams({ edit: "1" }) : undefined}
           notification={notice}
           error={
             remove.error
@@ -177,15 +193,8 @@ function SavedTour({ id }: { id: string }) {
                 ? "Für mindestens einen Abschnitt fehlen die Wegdaten. Die Tour wird deshalb unvollständig angezeigt."
                 : undefined
           }
-          secondaryLabel={own && url ? "Ganze Tour starten" : undefined}
-          onSecondary={own && url ? navigate : undefined}
-          onPrimary={() =>
-            own
-              ? router.setParams({ edit: "1" })
-              : url
-                ? navigate()
-                : goBack()
-          }
+          secondaryLabel="Ganze Tour starten"
+          onSecondary={url ? navigate : undefined}
         />
         <Modal
           transparent
