@@ -139,6 +139,19 @@ it('shows plain prose, and offers a retry after an error', async () => {
   expect(screen.queryByText('Noch einmal versuchen')).toBeNull();
 });
 
+it('keeps an unsent question and locks earlier choices while answering', async () => {
+  answer('root = Answer([c])', 'c = Choices("Weiter?", ["Und mit Hund?", "Und im Winter?"])');
+  mockAsk.mockImplementationOnce(async function* () { yield { type: 'status', text: 'Ich suche …' }; await new Promise(() => undefined); });
+  await render(<AssistantScreen />);
+  await ask('Parken?');
+  await waitFor(() => expect(screen.getByText('Und mit Hund?')).toBeTruthy());
+  await fireEvent.changeText(screen.getByLabelText('Deine Frage'), 'Noch nicht fertig');
+  await fireEvent.press(screen.getByText('Und mit Hund?'));
+  await waitFor(() => expect(screen.getByText('Ich suche …')).toBeTruthy());
+  expect(screen.getByLabelText('Deine Frage').props.value).toBe('Noch nicht fertig');
+  expect(screen.getByRole('button', { name: 'Und im Winter?' })).toBeDisabled();
+});
+
 it('can stop an answer and start over', async () => {
   mockAsk.mockImplementationOnce(async function* (_url: string, _messages: unknown, signal: AbortSignal) {
     yield { type: 'status', text: 'Ich suche Stempelstellen …' };

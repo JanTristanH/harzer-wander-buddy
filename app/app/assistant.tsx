@@ -2,13 +2,14 @@ import Feather from '@expo/vector-icons/Feather';
 import { BuiltinActionType, Renderer } from '@openuidev/react-lang';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 
-import { AssistantNotice, assistantLibrary, QuestionChips } from '@/components/assistant/library';
+import { AssistantNotice, assistantLibrary, QuestionChips, QuestionsLockedContext } from '@/components/assistant/library';
 import { StampLookupProvider, useStampLookup } from '@/components/assistant/stamp-lookup';
 import { ExternalLink } from '@/components/external-link';
-import { KeyboardViewport } from '@/components/keyboard-viewport';
+import { useKeyboardHeight } from '@/components/keyboard-viewport';
 import { PageShell } from '@/components/page-shell';
+import { useSafeAreaInsets } from '@/components/safe-area';
 import { MotionButton } from '@/components/ui/motion';
 import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -74,6 +75,8 @@ function Assistant({ url }: { url: string }) {
   const [announcement, setAnnouncement] = useState('');
   const [viewport, setViewport] = useState(0);
   const [focused, setFocused] = useState(false);
+  // The page already ends above the home indicator, which the keyboard height includes.
+  const keyboardPadding = Math.max(0, useKeyboardHeight() - useSafeAreaInsets().bottom);
   const request = useRef<AbortController | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const scrolledTo = useRef(0);
@@ -82,6 +85,8 @@ function Assistant({ url }: { url: string }) {
   const busy = last?.state === 'busy';
 
   useEffect(() => () => request.current?.abort(), []);
+
+  const canSend = !!draft.trim() && !isOffline;
 
   const announce = (text: string) => {
     setAnnouncement(text);
@@ -98,7 +103,6 @@ function Assistant({ url }: { url: string }) {
     const change = (update: (turn: AssistantTurn) => Partial<AssistantTurn>) =>
       setTurns((all) => all.map((turn) => (turn.id === id ? { ...turn, ...update(turn) } : turn)));
     const messages = buildAssistantMessages(turns, text);
-    setDraft('');
     announce('Der Assistent antwortet.');
     setTurns((all) => [...all.filter((turn) => turn.state !== 'failed'), { id, question: text, answer: '', status: 'Ich denke nach …', state: 'busy' }]);
     try {
@@ -125,6 +129,14 @@ function Assistant({ url }: { url: string }) {
     }
   }
 
+  const submit = () => {
+    if (request.current || !canSend) return;
+    setDraft('');
+    // Leaves the room to the answer; on web the next question can follow right away.
+    if (Platform.OS !== 'web') Keyboard.dismiss();
+    void send(draft);
+  };
+
   const restart = () => {
     const running = request.current;
     request.current = null;
@@ -133,10 +145,10 @@ function Assistant({ url }: { url: string }) {
     announce('Neue Unterhaltung.');
   };
 
-  const canSend = !!draft.trim() && !isOffline;
   return (
     <PageShell eyebrow="KI-Assistent" fallbackHref="/(tabs)/tours" scroll={false} title="Wander-Assistent">
-      <KeyboardViewport scroll={false}>
+      <QuestionsLockedContext.Provider value={busy || isOffline}>
+      <View style={[styles.fill, { paddingBottom: keyboardPadding }]}>
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardDismissMode="interactive"
@@ -148,7 +160,7 @@ function Assistant({ url }: { url: string }) {
             <View style={styles.start}>
               <Text style={styles.intro}>Ich bin ein KI-Assistent. Ich suche in den Wegbeschreibungen unserer Website und stelle dir passende Stempelstellen zusammen.</Text>
               <Text style={styles.privacy}>
-                Deine Frage geht an unseren Server und von dort an einen KI-Dienst, ohne dein Konto und ohne deine Stempel. Schreib keine persönlichen Daten hinein.{' '}
+                Deine Fragen, die letzten Antworten und die geöffnete Stempelstelle gehen an unseren Server und von dort an einen KI-Dienst. Dein Konto und deine Besuche bleiben in der App. Schreib keine persönlichen Daten hinein.{' '}
                 <ExternalLink href={PRIVACY_URL} style={styles.link}>Mehr zum Datenschutz</ExternalLink>
               </Text>
               <Text accessibilityRole="header" style={styles.startTitle}>
@@ -187,7 +199,7 @@ function Assistant({ url }: { url: string }) {
                 const key = event.nativeEvent as typeof event.nativeEvent & { shiftKey?: boolean; isComposing?: boolean };
                 if (Platform.OS !== 'web' || key.key !== 'Enter' || key.shiftKey || key.isComposing) return;
                 event.preventDefault();
-                void send(draft);
+                submit();
               }}
               placeholder="Deine Frage"
               placeholderTextColor={buddy.placeholder}
@@ -201,7 +213,7 @@ function Assistant({ url }: { url: string }) {
               </MotionButton>
             ) : (
               <MotionButton accessibilityLabel="Frage senden" accessibilityRole="button" accessibilityState={{ disabled: !canSend }} disabled={!canSend}
-                onPress={() => void send(draft)} style={[styles.send, !canSend && styles.sendDisabled]}>
+                onPress={submit} style={[styles.send, !canSend && styles.sendDisabled]}>
                 <Feather color={buddy.onPrimary} name="arrow-up" size={22} />
               </MotionButton>
             )}
@@ -216,7 +228,8 @@ function Assistant({ url }: { url: string }) {
           </View>
           <Text accessibilityLiveRegion="polite" style={styles.announcement}>{announcement}</Text>
         </View>
-      </KeyboardViewport>
+      </View>
+      </QuestionsLockedContext.Provider>
     </PageShell>
   );
 }

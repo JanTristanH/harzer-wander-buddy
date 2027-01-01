@@ -5,7 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useScrollToTop } from 'expo-router/react-navigation';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -120,6 +120,12 @@ export default function FriendsScreen() {
   const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom, duoTabs);
 
   const activeIndex = FILTERS.indexOf(activeFilter);
+  const filterScrollRef = useRef<ScrollViewInstance>(null);
+  // Swiping can reach a filter whose chip is still outside the screen.
+  useEffect(() => {
+    if (activeIndex === 0) filterScrollRef.current?.scrollTo({ x: 0 });
+    else if (activeIndex === FILTERS.length - 1) filterScrollRef.current?.scrollToEnd();
+  }, [activeIndex]);
   const pager = useSwipePager({
     count: FILTERS.length,
     index: activeIndex,
@@ -231,7 +237,13 @@ export default function FriendsScreen() {
           showsVerticalScrollIndicator={false}>
           <Text style={styles.title}>Freunde</Text>
 
-          <View style={styles.filterRow}>
+          <ScrollView
+            contentContainerStyle={styles.filterRow}
+            horizontal
+            ref={filterScrollRef}
+            showsHorizontalScrollIndicator={false}
+            style={styles.filterScroll}
+            testID="friends-filter-scroll">
             {FILTERS.map((filter, index) => (
               <FriendFilterChip
                 key={filter}
@@ -242,7 +254,7 @@ export default function FriendsScreen() {
                 position={pager.position}
               />
             ))}
-          </View>
+          </ScrollView>
 
           {isRefreshing ? <Text style={styles.refreshHint}>Aktualisiere Daten im Hintergrund...</Text> : null}
 
@@ -400,8 +412,10 @@ const useStyles = themedStyles((colors) => ({
   filterRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 24,
+    paddingHorizontal: 20,
   },
+  // Reaches the screen edges, so chips that do not fit visibly continue there.
+  filterScroll: { flexGrow: 0, marginBottom: 24, marginHorizontal: -20 },
   pager: {
     // Pages span the full content width including its gutters and are clipped at its edges.
     marginHorizontal: -20,

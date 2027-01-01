@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { createLibrary, defineComponent, useIsStreaming, useTriggerAction } from '@openuidev/react-lang';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { Linking, Platform, Pressable, Text as NativeText, View } from 'react-native';
 import Svg, { Circle, G, Path, Polyline, Text as SvgText } from 'react-native-svg';
 import { z } from 'zod';
@@ -20,6 +20,9 @@ import { buildAuthenticatedImageSource } from '@/lib/images';
  * The parts an answer can consist of. Names and properties must match the library of the service
  * (service-library.spec.json, copied from the website repository); assistant-library.test.tsx compares them.
  */
+
+/** True while the conversation takes no question, so the choices of earlier answers are locked too. */
+export const QuestionsLockedContext = createContext(false);
 
 const defined = <T,>(items: (T | undefined)[]) => [...new Set(items)].filter((item): item is T => item !== undefined);
 
@@ -317,10 +320,11 @@ const Choices = defineComponent({
     const styles = useStyles();
     const trigger = useTriggerAction();
     const streaming = useIsStreaming();
+    const locked = useContext(QuestionsLockedContext);
     return (
       <View style={styles.list}>
         <NativeText style={styles.rowTitle}>{props.question}</NativeText>
-        <QuestionChips disabled={streaming} onPress={trigger} questions={(props.options ?? []).slice(0, 4)} />
+        <QuestionChips disabled={streaming || locked} onPress={trigger} questions={(props.options ?? []).slice(0, 4)} />
       </View>
     );
   },
