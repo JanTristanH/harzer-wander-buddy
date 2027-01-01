@@ -22,6 +22,13 @@ test('the phone number appears next to the email in the imprint only', () => {
   for (const [key, { text }] of Object.entries(others)) assert.doesNotMatch(text, /Telefon:|4342675/, key);
 });
 
+test('the privacy policy names Frankfurt as the database region', () => {
+  const { text } = legalDocuments({}).documents.privacy;
+  assert.ok(text.includes('Supabase in eu-central-1 (Frankfurt am Main, Deutschland)'));
+  assert.ok(text.includes('verwenden Frankfurt am Main (Deutschland) als Primärregion'));
+  assert.doesNotMatch(text, /London|eu-west-2/);
+});
+
 test('release check requires operational configuration even with complete legal text', () => {
   const check = env => spawnSync(process.execPath, [require.resolve('../util/checkLegalRelease')], {
     cwd: __dirname,
