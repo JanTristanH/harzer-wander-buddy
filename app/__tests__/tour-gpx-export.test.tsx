@@ -43,3 +43,11 @@ test('web reports a failed GPX export in the browser', async () => {
     window.alert = previous;
   }
 });
+
+test('is not offered for a single stop, which has no walk to export', async () => {
+  const path = [{ rank: 0, tour_ID: 'tour', travelTime_ID: 'stop:tour', travelTime: {
+    ID: 'stop:tour', toPoi: 'stamp', durationSeconds: null, distanceMeters: null, elevationGain: null, elevationLoss: null,
+  } }];
+  const view = await render(<TourGpxExport name="Harz" path={path} />);
+  expect(view.queryByLabelText('Tour als GPX exportieren')).toBeNull();
+});

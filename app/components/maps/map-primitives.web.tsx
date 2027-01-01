@@ -72,6 +72,8 @@ type MapViewProps = {
   attributionPlacement?: 'bottom-right' | 'below-zoom';
   /** Distance from the map bottom; keeps the credits above an open sheet. */
   attributionBottomOffset?: number;
+  /** Keeps the center instead of the top left corner when the map changes its size. */
+  keepCenterOnResize?: boolean;
   children?: React.ReactNode;
   initialRegion?: Region;
   onMapReady?: () => void;
@@ -812,6 +814,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
   const {
     attributionPlacement = 'bottom-right',
     attributionBottomOffset,
+    keepCenterOnResize = false,
     controlsAtTop = false,
     children,
     initialRegion,
@@ -882,7 +885,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
     let frameId: number;
     const resizeAndInvalidate = () => {
       cancelAnimationFrame(frameId);
-      frameId = requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+      frameId = requestAnimationFrame(() => map.invalidateSize({ pan: keepCenterOnResize }));
     };
     // Fullscreen cards resize without a window resize; retain the same map.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resizeAndInvalidate);
@@ -895,7 +898,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
       observer?.disconnect();
       window.removeEventListener('resize', resizeAndInvalidate);
     };
-  }, [map]);
+  }, [map, keepCenterOnResize]);
 
   useEffect(() => {
     if (!perfDebugEnabled || typeof window === 'undefined') {

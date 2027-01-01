@@ -28,6 +28,8 @@ export type MapViewRef = MapView;
 type NativeMapViewProps = Omit<React.ComponentProps<typeof MapView>, 'userInterfaceStyle' | 'customMapStyle'> & {
   attributionPlacement?: 'bottom-right' | 'below-zoom';
   attributionBottomOffset?: number;
+  /** Web only, native maps always keep their center. */
+  keepCenterOnResize?: boolean;
   scrollWheelZoomEnabled?: boolean;
   controlsAtTop?: boolean;
   /** `mapPadding.bottom` starts at the screen edge, like the height of a sheet, and so includes the safe area. */
@@ -112,7 +114,7 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
 });
 
 const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function NativeMapView(
-  { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, paddingFromScreenEdge = false, interactive = true, ...props },
+  { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, keepCenterOnResize: _keepCenterOnResize, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, paddingFromScreenEdge = false, interactive = true, ...props },
   ref
 ) {
   const scheme = useContext(MapSchemeContext);

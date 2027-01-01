@@ -28,7 +28,7 @@ const PLACED_DELTA = 0.02;
 const PIN_SIZE = 48;
 /** The tip of the icon lies at 22 of its 24 units. */
 const PIN_TIP = PIN_SIZE * 22 / 24;
-/** Moving the map by this share of its width takes the choice back from a tapped marker. */
+/** Moving the map by this share of its width takes the choice back from a tapped marker. Zooming keeps it. */
 const MOVED_SHARE = 0.04;
 
 type StartPinPickerProps = {
@@ -59,7 +59,7 @@ export function StartPinPicker({ isOffline, pin, region, note, onClose, onChoose
     : region ?? HARZ_REGION);
   const map = useRef<MapViewRef | null>(null);
   const shown = useRef(initialRegion);
-  const selectedAt = useRef<Coordinate | null>(null);
+  const selectedAt = useRef<Region | null>(null);
   const confirming = useRef(false);
   const [detailed, setDetailed] = useState(initialRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA);
   const [selected, setSelected] = useState<LocatedPoint | null>(null);
@@ -128,6 +128,7 @@ export function StartPinPicker({ isOffline, pin, region, note, onClose, onChoose
               <MapView
                 ref={map}
                 initialRegion={initialRegion}
+                keepCenterOnResize
                 moveOnMarkerPress={false}
                 onPress={(event) => {
                   if ('action' in event.nativeEvent && event.nativeEvent.action === 'marker-press') return;
@@ -138,7 +139,11 @@ export function StartPinPicker({ isOffline, pin, region, note, onClose, onChoose
                   shown.current = next;
                   setDetailed(next.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA);
                   const from = selectedAt.current;
-                  if (from && Math.max(Math.abs(next.latitude - from.latitude), Math.abs(next.longitude - from.longitude))
+                  if (!from) return;
+                  // Zooming keeps the place below the fingers, which moves the center as well.
+                  if (Math.abs(next.longitudeDelta / from.longitudeDelta - 1) > 0.01) {
+                    selectedAt.current = next;
+                  } else if (Math.max(Math.abs(next.latitude - from.latitude), Math.abs(next.longitude - from.longitude))
                     > next.longitudeDelta * MOVED_SHARE) {
                     selectedAt.current = null;
                     setSelected(null);

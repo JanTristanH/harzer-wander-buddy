@@ -16,6 +16,8 @@ export function TourGpxExport({ name, path, disabled = false, onExported, render
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  // To others, a tour from a private start to one stop has no walk that could be exported.
+  const isSingleStop = path.length === 1 && !path[0].travelTime?.fromPoi && !path[0].travelTime?.positionString;
   async function handleExport(mode: TourGpxMode) {
     if (busy || disabled) return;
     setBusy(true);
@@ -30,6 +32,7 @@ export function TourGpxExport({ name, path, disabled = false, onExported, render
       setBusy(false);
     }
   }
+  if (isSingleStop) return null;
   if (choosing) return <View style={styles.choices}>
     <Text style={styles.question}>Wie möchtest du exportieren?</Text>
     {path.some(({ travelTime }) => isStartPin(travelTime?.fromPoi))

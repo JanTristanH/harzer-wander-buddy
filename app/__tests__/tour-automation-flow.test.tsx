@@ -772,6 +772,15 @@ describe("parking suggestions", () => {
     expect(screen.getByText("Stecknadel")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Stecknadel verschieben"));
+    const showsPin = () => screen.queryByTestId("start-pin") !== null;
+    const moveMap = (longitude: number, delta: number) => fireEvent(screen.getByTestId("start-map"), "regionChangeComplete",
+      { latitude: 51.805, longitude, latitudeDelta: delta, longitudeDelta: delta });
+    await fireEvent.press(screen.getByLabelText(/^Parkplatz am Wald, Nächster Stempel: 17 /));
+    // Zooming shifts the center but keeps the choice, moving the map returns to the pin.
+    await moveMap(10.574, 0.01);
+    expect(showsPin()).toBe(false);
+    await moveMap(10.578, 0.01);
+    expect(showsPin()).toBe(true);
     await fireEvent.press(screen.getByLabelText(/^Parkplatz am Wald, Nächster Stempel: 17 /));
     await fireEvent.press(screen.getByText("Hier starten"));
     await fireEvent.press(await screen.findByLabelText("Vorheriger Schritt"));
