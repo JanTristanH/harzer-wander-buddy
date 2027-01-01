@@ -4,6 +4,15 @@ const { randomUUID } = require('node:crypto');
 const cds = require('@sap/cds/lib');
 const { fakeBRouter, sendRoute } = require('./fixtures/brouter-server');
 
+// Google is always mocked: these tests must never cause real requests.
+const googleUrls = [];
+require('node-fetch');
+require.cache[require.resolve('node-fetch')].exports = { default: async url => {
+  googleUrls.push(String(url));
+  return { ok: true, status: 200, json: async () => ({ status: 'OK', results: [{ elevation: 500 }], routes: [{ duration: '60s',
+    distanceMeters: 900, polyline: { geoJsonLinestring: { coordinates: [[10.60321, 51.80123], [10.6, 51.81]] } } }] }) };
+} };
+
 const user = { password: 'pass', roles: ['authenticated-user'] };
 cds.env.requires.auth = { kind: 'mocked', users: {
   alice: user, bob: user, admin: { password: 'pass', roles: ['admin', 'authenticated-user'] } } };
@@ -92,9 +101,34 @@ test('one stop is enough for a round trip from the start; without the start it i
   assert.equal(saved.body.stampCount, 1);
   const own = await readTour('alice');
   assert.deepEqual([own.distance, own.stampCount, own.newStampCountForUser], [2000, 1, 1]);
-  assert.equal(Number((await readTour('bob')).distance), 0);
+  const shared = await readTour('bob');
+  assert.deepEqual([Number(shared.distance), shared.stampCount], [0, 1]);
+  const single = await api(`TourSingleStops?$filter=tour_ID eq ${tourId}`, { as: 'bob' });
+  assert.deepEqual(single.body.value, [{ tour_ID: tourId, onlyStop: stamp.ID }]);
   assert.equal((await save([stamp])).status, 400);
   assert.equal((await storedStarts()).length, 1, 'a refused change keeps the start');
+});
+
+test('a parking spot that is the only stop cannot be deleted', async t => {
+  await directWays(t);
+  const spot = { ID: randomUUID(), name: 'Only', latitude: '51.815', longitude: '10.6' };
+  await INSERT.into('hwb.db.ParkingSpots').entries(spot);
+  assert.equal((await save([spot], start)).status, 200);
+  const remove = () => api('DeleteSpotWithRoutes', { method: 'POST', as: 'admin', body: { SpotId: spot.ID } });
+  assert.equal((await remove()).status, 409);
+  assert.equal((await save([stamp, parking])).status, 200);
+  assert.equal((await remove()).status, 200);
+});
+
+test('without an own route server the start reaches no web address', async t => {
+  const previous = { BROUTER_URL: process.env.BROUTER_URL, GOOLGE_MAPS_API_KEY: process.env.GOOLGE_MAPS_API_KEY };
+  t.after(() => { for (const [name, value] of Object.entries(previous)) value === undefined ? delete process.env[name] : process.env[name] = value; });
+  delete process.env.BROUTER_URL;
+  process.env.GOOLGE_MAPS_API_KEY = 'test-only-not-a-real-key';
+  const saved = await save([stamp, parking], start);
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.body.path[0].travelTime.elevationGain, null);
+  assert.deepEqual(googleUrls, ['https://routes.googleapis.com/directions/v2:computeRoutes']);
 });
 
 test('saving without a start and deleting the tour remove the stored start', async t => {

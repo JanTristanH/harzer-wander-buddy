@@ -2078,6 +2078,10 @@ function TourEditor() {
         return;
       }
 
+      if (poiAutosaveDebounceTimeoutRef.current) {
+        clearTimeout(poiAutosaveDebounceTimeoutRef.current);
+        poiAutosaveDebounceTimeoutRef.current = null;
+      }
       const didSave = await performSave(draftPoiIds, { manual: true });
       if (!didSave) {
         void triggerHaptic('error');

@@ -63,6 +63,16 @@ describe('with the server', () => {
     expect(routeStopAccessibilityLabel(start, 0, 4, null)).toBe('Start A: Stecknadel, Startpunkt');
   });
 
+  it('shows others the single stop of a tour from a start', async () => {
+    global.fetch = jest.fn(async (url: unknown) => ({ ok: true, status: 200, json: async () => ({
+      value: String(url).includes('/TourSingleStops') ? [{ tour_ID: 'tour', onlyStop: 'a' }] : [],
+    }) })) as unknown as typeof fetch;
+    const path = await fetchTourPath('token', 'tour');
+    const stops = routeStopEntries({ path } as never, [{ ID: 'a', name: 'Brocken', poiType: 'stamp' }] as never);
+    expect(stops).toEqual([expect.objectContaining({ isStart: true, leg: null, point: expect.objectContaining({ ID: 'a' }) })]);
+    expect((await fetchTourPaths('token', ['tour'])).get('tour')).toEqual(path);
+  });
+
   it('sends the start in the body only and names it again in the answer', async () => {
     const fetchMock = jest.fn(async (_url: unknown, _init?: RequestInit) => ({ ok: true, status: 200, json: async () => ({ ID: 'tour', path: own }) }));
     global.fetch = fetchMock as unknown as typeof fetch;

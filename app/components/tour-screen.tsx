@@ -106,6 +106,7 @@ function SavedTour({ id }: { id: string }) {
   // Navigation would silently skip the stops of a leg without route data.
   const incomplete = data.path.some((leg) => !leg.travelTime);
   const url = incomplete ? undefined : buildGoogleMapsDirectionsUrl(locations);
+  const navigateLabel = startsAtPin ? "Zu den Stationen navigieren" : "Ganze Tour starten";
   const closeMenu = () => {
     setMenu(false);
     setConfirm(false);
@@ -170,11 +171,13 @@ function SavedTour({ id }: { id: string }) {
             own
               ? "Tour bearbeiten"
               : url
-                ? "Ganze Tour starten"
+                ? navigateLabel
                 : "Zurück zu Touren"
           }
           notification={notice}
-          description={startsAtPin ? START_PIN_PRIVACY : undefined}
+          description={startsAtPin
+            ? `${START_PIN_PRIVACY} Auch die Navigation führt nur zu den Stationen. Den ganzen Weg enthält der GPX-Export.`
+            : undefined}
           error={
             remove.error
               ? "Die Tour konnte nicht gelöscht werden."
@@ -182,7 +185,7 @@ function SavedTour({ id }: { id: string }) {
                 ? "Für mindestens einen Abschnitt fehlen die Wegdaten. Die Tour wird deshalb unvollständig angezeigt."
                 : undefined
           }
-          secondaryLabel={own && url ? "Ganze Tour starten" : undefined}
+          secondaryLabel={own && url ? navigateLabel : undefined}
           onSecondary={own && url ? navigate : undefined}
           onPrimary={() =>
             own

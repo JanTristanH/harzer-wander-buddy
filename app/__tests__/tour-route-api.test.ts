@@ -53,6 +53,9 @@ describe('several tour paths in one request', () => {
       { tour_ID: 'b', travelTime_ID: 'b1', rank: 512 }, { tour_ID: 'a', travelTime_ID: 'a2', rank: 1024 },
       { tour_ID: 'a', travelTime_ID: 'a1', rank: 512 },
     ] });
+    const answer = global.fetch;
+    global.fetch = jest.fn(async (url: unknown) => String(url).includes('/TourSingleStops')
+      ? { ok: true, status: 200, json: async () => ({ value: [] }) } : answer(url as string)) as unknown as typeof fetch;
     const paths = await fetchTourPaths('token', ['a', 'b', 'empty']);
     expect([...paths].map(([id, entries]) => [id, entries.map(entry => entry.travelTime_ID)]))
       .toEqual([['a', ['a1', 'a2']], ['b', ['b1']], ['empty', []]]);

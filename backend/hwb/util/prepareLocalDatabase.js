@@ -16,7 +16,8 @@ async function prepareLocalDatabase(source, target) {
   // The bundled seed predates moderation decisions and tour starts. Exports, retention and tours read them.
   const model = await cds.load(['db', 'srv'].map(folder => path.join(__dirname, '..', folder)));
   const statements = cds.compile.to.sql(model, { dialect: 'sqlite' });
-  const create = ['TABLE hwb_db_ModerationDecisions (', 'TABLE hwb_db_TourStarts (', 'VIEW api_TourStarts '].map(name => {
+  const create = ['TABLE hwb_db_ModerationDecisions (', 'TABLE hwb_db_TourStarts (', 'VIEW api_TourStarts ',
+    'VIEW api_TourSingleStops '].map(name => {
     const sql = statements.find(statement => statement.startsWith(`CREATE ${name}`));
     if (!sql) throw new Error(`${name} missing from local schema`);
     return sql.replace(/^CREATE (TABLE|VIEW) /, 'CREATE $1 IF NOT EXISTS ').replace(/;$/, '') + ';';

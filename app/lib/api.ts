@@ -3129,7 +3129,21 @@ export async function fetchTourPath(accessToken: string, tourId: string) {
     fetchTourPathRows(accessToken, filter, 600),
     fetchTourStartLegs(accessToken, filter),
   ]);
-  return [...rows.map(row => normalizeTourPathEntry(row)), ...startLegs].sort((left, right) => left.rank - right.rank);
+  const path = [...rows.map(row => normalizeTourPathEntry(row)), ...startLegs];
+  return path.length
+    ? path.sort((left, right) => left.rank - right.rank)
+    : fetchSingleStops(accessToken, [normalizedTourId]);
+}
+
+/** Others see a tour from a start to a single stop without any walk, but still with this stop. */
+async function fetchSingleStops(accessToken: string, tourIds: string[]) {
+  const rows = await fetchCollection<{ tour_ID: string; onlyStop: string }>(accessToken, 'TourSingleStops', [
+    ['$select', 'tour_ID,onlyStop'],
+    ['$filter', `tour_ID in (${tourIds.join(',')})`],
+  ]);
+  return rows.map(({ tour_ID, onlyStop }) => normalizeTourPathEntry({
+    tour_ID, rank: 0, travelTime: { ID: `stop:${tour_ID}`, toPoi: onlyStop },
+  }));
 }
 
 /** The walks from and to the own, freely chosen start of tours. Others get none of them. */
@@ -3185,6 +3199,8 @@ export async function fetchTourPaths(accessToken: string, tourIds: string[]) {
   const paths = new Map<string, TourPathEntry[]>(tourIds.map(id => [id, []]));
   for (const entry of [...rows.map(row => normalizeTourPathEntry(row)), ...startLegs]) paths.get(entry.tour_ID)?.push(entry);
   for (const path of paths.values()) path.sort((left, right) => left.rank - right.rank);
+  const empty = tourIds.filter(id => !paths.get(id)?.length);
+  if (empty.length) for (const entry of await fetchSingleStops(accessToken, empty)) paths.get(entry.tour_ID)?.push(entry);
   return paths;
 }
 

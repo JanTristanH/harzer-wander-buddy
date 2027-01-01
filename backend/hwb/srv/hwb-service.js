@@ -449,7 +449,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
     if (!linksByTour.has(link.tour_ID)) linksByTour.set(link.tour_ID, []);
     linksByTour.get(link.tour_ID).push(link);
   }
-  const onlyStops = await readOnlyStops(tourIds.filter(id => !linksByTour.has(id)), currentUserId);
+  const onlyStops = await readOnlyStops(tourIds.filter(id => !linksByTour.has(id)));
 
   for (const tour of tours) {
     tour.groupSize = groupUserIds.length;
@@ -817,11 +817,12 @@ function upsertTourDetailsById(req, entities) {
 async function deleteSpotWithRoutes(req) {
   let poiIdToDelete = req.data.SpotId
   const full = cds.entities('hwb.db');
-  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, Tours } = full;
+  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, TourStarts, Tours } = full;
 
   const links = await SELECT.distinct.from(Tour2TravelTime).columns('tour_ID').where({
     travelTime_ID: { in: SELECT.from(TravelTimes).columns('ID').where({ fromPoi: poiIdToDelete }).or({ toPoi: poiIdToDelete }) }
   });
+  links.push(...await SELECT.from(TourStarts).columns('tour_ID').where({ onlyStop: poiIdToDelete }));
   // Links of deleted tours may remain, so only count tours that still exist.
   const tours = links.length
     ? await SELECT.from(Tours).columns('ID').where({ ID: { in: links.map(link => link.tour_ID) } }) : [];
@@ -1046,7 +1047,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     await DELETE.from(Tour2TravelTime).where({ tour_ID: id });
     if (aTour2TravelTime.length) await INSERT(aTour2TravelTime).into(Tour2TravelTime);
     await deleteTourStart(id);
-    if (start) await INSERT(toStartRow(id, req.user.id, start, startLegs)).into(TourStarts);
+    if (start) await INSERT(toStartRow(id, req.user.id, start, startLegs, aPois.length === 1 ? aPois[0] : null)).into(TourStarts);
   }
 
   const orderedTour2TravelTime = [...aTour2TravelTime].sort((a, b) => (a.rank || 0) - (b.rank || 0));
@@ -1664,16 +1665,11 @@ async function calculateStartWalk(from, to, connect, routeBudget) {
     positionString: mapPolyLineToPositionString(connected.coordinates),
     elevationGain: null, elevationLoss: null, source: response.source ?? null,
   };
-  // Like the route itself, the position only reaches Google without an own route server.
-  if (route[routeElevations] || !process.env.BROUTER_URL?.trim()) {
-    try {
-      const { elevationGain, elevationLoss } = await addElevationProfileToTravelTime(
-        { positionString: walk.positionString }, route[routeElevations]);
-      Object.assign(walk, { elevationGain: elevationGain ?? null, elevationLoss: elevationLoss ?? null });
-    } catch (error) {
-      // The walk is still useful without elevation.
-      if (!(error instanceof GoogleMapsBudgetExceeded)) console.error('Elevation of a tour start failed:', error.message);
-    }
+  // Only with the elevations of the route: asking Google for them would put the start into a web address.
+  if (route[routeElevations]) {
+    const { elevationGain, elevationLoss } = await addElevationProfileToTravelTime(
+      { positionString: walk.positionString }, route[routeElevations]);
+    Object.assign(walk, { elevationGain: elevationGain ?? null, elevationLoss: elevationLoss ?? null });
   }
   return walk;
 }

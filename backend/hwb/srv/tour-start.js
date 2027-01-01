@@ -54,13 +54,14 @@ async function buildStartLegs({ tourId, start, first, last, stored, distanceBetw
 const sumOf = (legs, field) => legs.reduce((sum, { travelTime }) => sum + (Number(travelTime[field]) || 0), 0);
 const elevationOf = (legs, field) => legs.some(({ travelTime }) => travelTime[field] == null) ? null : sumOf(legs, field);
 
-function toStartRow(tourId, createdBy, { latitude, longitude }, legs) {
+function toStartRow(tourId, createdBy, { latitude, longitude }, legs, onlyStop = null) {
   return {
     tour_ID: tourId, createdBy, latitude, longitude, legs: JSON.stringify(legs),
     distance: sumOf(legs, 'distanceMeters'),
     duration: sumOf(legs, 'durationSeconds'),
     elevationGain: elevationOf(legs, 'elevationGain'),
     elevationLoss: elevationOf(legs, 'elevationLoss'),
+    onlyStop,
   };
 }
 
@@ -86,10 +87,10 @@ async function addOwnStarts(tours, userId) {
 }
 
 /** The stop of tours that lead from the start to a single stop, so that no shared segment knows it. */
-async function readOnlyStops(tourIds, userId) {
-  const starts = tourIds.length ? await cds.ql.SELECT.from('hwb.db.TourStarts').columns('tour_ID', 'legs')
-    .where({ createdBy: userId, tour_ID: { in: tourIds } }) : [];
-  return new Map(starts.map(({ tour_ID, legs }) => [tour_ID, [JSON.parse(legs)[0].travelTime.toPoi]]));
+async function readOnlyStops(tourIds) {
+  const starts = tourIds.length ? await cds.ql.SELECT.from('hwb.db.TourStarts').columns('tour_ID', 'onlyStop')
+    .where({ onlyStop: { '!=': null }, tour_ID: { in: tourIds } }) : [];
+  return new Map(starts.map(({ tour_ID, onlyStop }) => [tour_ID, [onlyStop]]));
 }
 
 const deleteTourStart = tourId => cds.ql.DELETE.from('hwb.db.TourStarts').where({ tour_ID: tourId });

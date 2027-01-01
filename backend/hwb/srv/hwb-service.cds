@@ -588,6 +588,14 @@ service api @(requires: 'authenticated-user') {
                 legs
         };
 
+    // What others need to show a tour with a single stop: that stop, nothing about the start.
+    @readonly
+    entity TourSingleStops                    as
+        projection on db.TourStarts {
+            key tour.ID as tour_ID : UUID,
+                onlyStop
+        } where onlyStop is not null;
+
     @readonly
     entity AllPointsOfInterest                as
             select from Stampboxes {

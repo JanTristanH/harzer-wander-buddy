@@ -305,7 +305,7 @@ it("keeps the start pin out of the navigation link and tells its owner who sees 
   await render(<TourScreen />);
   expect(screen.getAllByText("Stecknadel")).toHaveLength(2);
   expect(screen.getByText(/^Nur du siehst deine Stecknadel/)).toBeTruthy();
-  await fireEvent.press(screen.getByText("Ganze Tour starten"));
+  await fireEvent.press(screen.getByText("Zu den Stationen navigieren"));
   expect(openURL).toHaveBeenCalledTimes(1);
   expect(String(openURL.mock.calls[0][0])).toContain("51.8");
   expect(String(openURL.mock.calls[0][0])).not.toMatch(/51\.801|10\.603/);

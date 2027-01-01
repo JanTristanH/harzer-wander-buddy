@@ -502,7 +502,7 @@ export default function AutomaticTourScreen() {
                       onChoosePin={(coordinate) => chooseStart({ ...coordinate, name: START_PIN_NAME })}
                       onChoosePlace={({ name, latitude, longitude }) => chooseStart({ name, latitude, longitude })}
                       onClose={() => setPinOpen(false)}
-                      pin={start?.name === START_PIN_NAME ? start : null}
+                      pin={start}
                     />
                   ) : null}
                   {parkingMapOpen && focused && !parkingLoading && allParking.length ? (

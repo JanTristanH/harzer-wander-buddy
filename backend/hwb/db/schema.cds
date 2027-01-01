@@ -271,6 +271,8 @@ entity TourStarts {
     elevationLoss : Double;
     /** JSON list of these walks in the format of a tour path */
     legs          : LargeString;
+    /** the only stop, if the tour has no shared route segment that would name it */
+    onlyStop      : String(36);
 }
 
 entity Tour2TravelTime @cds.autoexpose {
