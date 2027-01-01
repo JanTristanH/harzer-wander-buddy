@@ -104,7 +104,8 @@ describe('OData payload trimming', () => {
 
     await fetchTourPath('access-token', '11111111-1111-1111-1111-111111111111');
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new URL(String(fetchMock.mock.calls[1]?.[0])).pathname).toBe('/odata/v4/api/TourStarts');
     const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
     expect(url.pathname).toBe('/odata/v4/api/Tour2TravelTime');
     expect(url.searchParams.get('$select')).toBe('tour_ID,travelTime_ID,rank');

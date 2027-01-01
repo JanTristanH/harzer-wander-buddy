@@ -267,7 +267,10 @@ service api @(requires: 'authenticated-user') {
                                          longitude : Double)                 returns RouteToStampFromPositionResult;
 
     function getTourByIdListTravelTimes(idListTravelTimes : String)    returns TourDetailResponse;
-    action   updateTourByPOIList(TourID : UUID, POIList : String)      returns TourUpdateResponse;
+    // The start is a freely chosen place before the first stop. Without one, a stored start is removed.
+    action   updateTourByPOIList(TourID : UUID, POIList : String,
+                                 latitudeStart : Double, longitudeStart : Double,
+                                 returnToStart : Boolean)              returns TourUpdateResponse;
     action   searchPlacesByName(query : String,
                                 latitude : Double,
                                 longitude : Double,
@@ -571,6 +574,18 @@ service api @(requires: 'authenticated-user') {
         } excluding {
             // Served as a cacheable image by GET /tour-preview/:ID.webp instead.
             previewImage
+        };
+
+    // Can be a home address, so nobody else reads it, not even admins.
+    @restrict: [{ grant: 'READ', where: 'createdBy = $user' }]
+    @readonly
+    entity TourStarts                         as
+        projection on db.TourStarts {
+            key tour.ID as tour_ID : UUID,
+                createdBy,
+                latitude,
+                longitude,
+                legs
         };
 
     @readonly

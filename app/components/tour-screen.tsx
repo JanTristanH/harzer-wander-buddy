@@ -28,6 +28,7 @@ import { triggerHaptic } from "@/lib/haptics-preferences";
 import { useHikingGroup } from "@/lib/hiking-group";
 import { getTourCreator, normalizeUserId } from "@/lib/tour-creator";
 import { routeStops } from "@/lib/tour-automation";
+import { isStartPin, START_PIN_PRIVACY } from "@/lib/start-pin";
 import type { HikingRouteResult } from "@/lib/api";
 export default function TourScreen({ Editor }: { Editor: React.ComponentType }) {
   const params = useLocalSearchParams<{ id?: string; edit?: string }>();
@@ -94,7 +95,10 @@ function SavedTour({ id }: { id: string }) {
     elevationIncomplete: t.elevationIncomplete,
   };
   const own = Boolean(sub && t.createdBy === sub);
+  const startsAtPin = data.path.some(({ travelTime }) => isStartPin(travelTime?.fromPoi));
+  // The pin can be a home address and stays out of the link; Google starts at the current position anyway.
   const locations = routeStops(route, points)
+    .filter((p) => !isStartPin(p.ID))
     .filter(
       (p) => typeof p.latitude === "number" && typeof p.longitude === "number",
     )
@@ -170,6 +174,7 @@ function SavedTour({ id }: { id: string }) {
                 : "Zurück zu Touren"
           }
           notification={notice}
+          description={startsAtPin ? START_PIN_PRIVACY : undefined}
           error={
             remove.error
               ? "Die Tour konnte nicht gelöscht werden."

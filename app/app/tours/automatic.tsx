@@ -29,6 +29,7 @@ import { SafeAreaView } from '@/components/safe-area';
 import { useStepBack } from '@/hooks/use-step-back';
 import { useKeyboardHeight } from '@/components/keyboard-viewport';
 import { ParkingMap } from '@/components/parking-map';
+import { StartPinPicker } from '@/components/start-pin-picker';
 import { StepSlider } from '@/components/step-slider';
 import { TimeDial } from '@/components/time-dial';
 import { discardGuestRound, SuggestionResults, type GuestSignIn } from '@/components/suggestion-results';
@@ -50,6 +51,7 @@ import { hikingStyleIds, hikingStyles, type HikingStyle } from '@/lib/onboarding
 import { buildParkingSuggestions, describeParkingLocation, filterParkingSuggestions, parkingLabel } from '@/lib/parking-suggestions';
 import { usePointsOfInterestQuery } from '@/lib/queries';
 import { resetTo } from '@/lib/reset-navigation';
+import { START_PIN_NAME } from '@/lib/start-pin';
 import { DISTANCE_STEPS_KM, formatDistanceStep, formatStampStep, STAMP_STEPS } from '@/lib/step-slider';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
@@ -182,6 +184,7 @@ export default function AutomaticTourScreen() {
   const [startSearch, setStartSearch] = useState('');
   const [parkingOpen, setParkingOpen] = useState(false);
   const [parkingMapOpen, setParkingMapOpen] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
   const [knownPosition, setKnownPosition] = useState<Coordinate | null>(null);
   const [readingPosition, setReadingPosition] = useState(false);
   const positionRequested = React.useRef(false);
@@ -244,6 +247,7 @@ export default function AutomaticTourScreen() {
     setStartSearch('');
     setParkingOpen(false);
     setParkingMapOpen(false);
+    setPinOpen(false);
     // Choosing a start is the whole step.
     setStep(2);
   };
@@ -438,7 +442,7 @@ export default function AutomaticTourScreen() {
                   Wo startest du?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
-                  Wähle deinen Standort oder einen Parkplatz. Dort beginnt und endet deine Runde.
+                  Wähle deinen Standort, einen Parkplatz oder eine Stelle auf der Karte. Dort oder am nächsten passenden Parkplatz beginnt und endet deine Runde.
                 </Text>
                 <View style={[styles.panel, panel]}>
                   <Text style={[styles.label, { color: planner.text }]}>
@@ -479,6 +483,28 @@ export default function AutomaticTourScreen() {
                       {parkingMapOpen ? 'Karte ausblenden' : 'Parkplätze auf der Karte zeigen'}
                     </Text>
                   </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setPinOpen(true);
+                    }}
+                    style={styles.mapToggle}>
+                    <Feather name="map-pin" size={18} color={planner.accent} />
+                    <Text style={[styles.body, { color: planner.accent, flexShrink: 1 }]}>
+                      {start?.name === START_PIN_NAME ? 'Stecknadel verschieben' : 'Stecknadel auf der Karte setzen'}
+                    </Text>
+                  </Pressable>
+                  {pinOpen && focused ? (
+                    <StartPinPicker
+                      isOffline={isOffline}
+                      note="Deine Runde beginnt dann an einem passenden Parkplatz in der Nähe."
+                      onChoosePin={(coordinate) => chooseStart({ ...coordinate, name: START_PIN_NAME })}
+                      onChoosePlace={({ name, latitude, longitude }) => chooseStart({ name, latitude, longitude })}
+                      onClose={() => setPinOpen(false)}
+                      pin={start?.name === START_PIN_NAME ? start : null}
+                    />
+                  ) : null}
                   {parkingMapOpen && focused && !parkingLoading && allParking.length ? (
                     <ParkingMap
                       suggestions={allParking}

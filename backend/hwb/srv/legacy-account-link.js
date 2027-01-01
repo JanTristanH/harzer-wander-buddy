@@ -90,7 +90,7 @@ async function mergeFriendships(tx, to) {
 async function mergeAccountData(tx, from, to) {
   const { SELECT, UPDATE, DELETE, INSERT } = cds.ql;
   await require('./stamp-booklets').mergeBooklets(tx, from, to);
-  for (const name of ['Stampings', 'StampBooklets', 'RouteCalculationRequest']) {
+  for (const name of ['Stampings', 'StampBooklets', 'TourStarts', 'RouteCalculationRequest']) {
     await tx.run(UPDATE(`hwb.db.${name}`).set({ createdBy: to }).where({ createdBy: from }));
   }
   for (const name of ['StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'PlaceSearchCache', 'ThemeCollections', 'ContentReports']) {

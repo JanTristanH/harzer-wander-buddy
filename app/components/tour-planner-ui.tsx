@@ -31,6 +31,7 @@ import { geometry } from '@/lib/map-marker-style';
 import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { CONNECTOR_FLEX, CONNECTOR_OVERLAP, STEP_LABEL_SIZE, STEPPER_PADDING, stepLabelsFit } from '@/lib/planner-stepper';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
+import { isStartPin, START_PIN_COLOR } from '@/lib/start-pin';
 import { parseActiveNotices } from '@/lib/stamp-notices';
 import {
   formatRouteOrder,
@@ -455,6 +456,17 @@ export function TourRouteMap({
           .map((point, index) => {
             const stamp = stampsById.get(point.ID);
             const hasNotice = parseActiveNotices(stamp?.activeNotices).length > 0;
+            if (isStartPin(point.ID)) return (
+              <Marker
+                key={point.ID}
+                accessibilityLabel={point.name}
+                anchor={MARKER_ANCHOR}
+                appendOnly
+                coordinate={{ latitude: point.latitude!, longitude: point.longitude! }}
+                pinColor={START_PIN_COLOR}>
+                {Platform.OS === 'web' ? <Text>{orderLabels.get(point.ID)}</Text> : undefined}
+              </Marker>
+            );
             const parking = point.poiType === 'parking';
             // Guests have no stamp overview, so the POI itself must identify stamp stops.
             const stampStop = !parking && (!!stamp || point.poiType === 'stamp' || !!point.stampNumber);

@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo, Share } from "react-native";
+import { AccessibilityInfo, Linking, Share } from "react-native";
 import TourScreenView from "@/components/tour-screen";
 import { resetFailedImages } from "@/lib/image-retry";
 // The stock mock returns a new shared value on every render, resetting the sheet.
@@ -293,4 +293,21 @@ test("stations show the editor's order badges, status and leg metrics without im
   // The round trip starts and ends at the parking lot, so its map badge names both positions.
   expect(screen.getAllByTestId("tour-map-order-badge").map((badge) => badge.props.children[1].props.children))
     .toEqual(["A/C", "B"]);
+});
+it("keeps the start pin out of the navigation link and tells its owner who sees it", async () => {
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  const pin = "pin:51.80123,10.60321";
+  const leg = (rank: number, fromPoi: string, toPoi: string) => ({ rank, travelTime: {
+    fromPoi, toPoi, durationSeconds: 900, distanceMeters: 1000, positionString: "10.6;51.7;0;10.61;51.8;0",
+  } });
+  mockPoints = [{ ID: "s", name: "Brocken", poiType: "stamp", stampNumber: "9", latitude: 51.8, longitude: 10.61 }];
+  mockPath = [leg(0, pin, "s"), leg(32767, "s", pin)];
+  await render(<TourScreen />);
+  expect(screen.getAllByText("Stecknadel")).toHaveLength(2);
+  expect(screen.getByText(/^Nur du siehst deine Stecknadel/)).toBeTruthy();
+  await fireEvent.press(screen.getByText("Ganze Tour starten"));
+  expect(openURL).toHaveBeenCalledTimes(1);
+  expect(String(openURL.mock.calls[0][0])).toContain("51.8");
+  expect(String(openURL.mock.calls[0][0])).not.toMatch(/51\.801|10\.603/);
+  openURL.mockRestore();
 });

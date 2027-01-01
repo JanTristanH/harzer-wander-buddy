@@ -256,6 +256,23 @@ entity Tours : cuid, managed {
                                 on path.tour = $self;
 }
 
+/** Freely chosen start of a tour, possibly a home address. Kept apart from Tours and TravelTimes,
+ *  which others can read. Only its owner reads it, see srv/tour-start.js. */
+entity TourStarts {
+    key tour      : Association to Tours;
+    createdBy     : User not null;
+    latitude      : Double not null;
+    longitude     : Double not null;
+    /** totals of the walks from and to the start: meters and seconds */
+    distance      : Integer64;
+    duration      : Integer64;
+    /** null when unknown for one of the walks */
+    elevationGain : Double;
+    elevationLoss : Double;
+    /** JSON list of these walks in the format of a tour path */
+    legs          : LargeString;
+}
+
 entity Tour2TravelTime @cds.autoexpose {
     key tour       : Association to Tours;
     key travelTime : Association to TravelTimes;

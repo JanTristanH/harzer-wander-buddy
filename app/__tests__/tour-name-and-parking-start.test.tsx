@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import TourDetailScreen from '@/app/tours/[id]/index';
+import { HttpStatusError } from '@/lib/api';
 import { clearNewTourDraft, markNewTourDraft } from '@/lib/new-tour-drafts';
 
 const INITIAL_METRICS = {
@@ -44,6 +45,10 @@ const mockMapQuery = {
     parkingSpots: [{ ID: 'parking-1', name: 'Parkplatz für 57', latitude: 51.79, longitude: 10.7 }],
   },
 };
+const mockPoints = [
+  ...mockMapQuery.data.stamps.map(({ number, kind: _kind, ...stamp }) => ({ ...stamp, stampNumber: number, poiType: 'stamp' })),
+  ...mockMapQuery.data.parkingSpots.map((spot) => ({ ...spot, poiType: 'parking' })),
+];
 const mockDeleteMutation = { isPending: false, mutateAsync: mockDeleteTour };
 const mockAuth = { accessToken: 'test-token', canPerformWrites: true, isOffline: false, logout: jest.fn() };
 const mockClaims = { sub: 'user-1' };
@@ -117,6 +122,8 @@ jest.mock('@/lib/map-marker-images.generated', () => ({
   getPreGeneratedMapMarkerFallbackImageSource: () => 1,
 }));
 jest.mock('@/lib/queries', () => ({
+  useStampsOverviewQuery: () => ({ data: { stamps: [] } }),
+  usePointsOfInterestQuery: () => ({ data: mockPoints }),
   useTourDetailQuery: () => mockActiveTourQuery,
   useMapDataQuery: () => mockMapQuery,
   useDeleteTourMutation: () => mockDeleteMutation,
@@ -250,4 +257,64 @@ test('a round trip keeps its return, so a parking spot added to it is not offere
   expect(stations()[3]).toBe('Brocken');
   expect(alertSpy).not.toHaveBeenCalled();
   alertSpy.mockRestore();
+});
+
+describe('start with a pin', () => {
+  const moveMap = (latitude: number, longitude: number) => fireEvent(screen.getByTestId('start-map'), 'regionChangeComplete',
+    { latitude, longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 });
+  const save = () => act(async () => { jest.advanceTimersByTime(1000); });
+  const fakeTimers = () => jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate'] });
+
+  test('is placed, moved and removed together with the way back', async () => {
+    await renderScreen();
+    fakeTimers();
+    await fireEvent.press(await screen.findByText('Start mit Stecknadel setzen'));
+    await moveMap(51.805, 10.57);
+    await fireEvent.press(screen.getByText('Hier starten'));
+    expect(stations()).toEqual(['Stecknadel', 'Brocken', 'Torfhaus']);
+    expect(screen.getByText(/^Nur du siehst deine Stecknadel/)).toBeTruthy();
+    expect(screen.getByLabelText('Tourname').props.placeholder).toBe('Brocken – Torfhaus');
+    await fireEvent.press(screen.getByText('Zurück zum Start'));
+    await save();
+    const pin = 'pin:51.80500,10.57000';
+    expect(mockUpdateTour).toHaveBeenLastCalledWith({ poiIds: [pin, 'stamp-1', 'stamp-2', pin] });
+    // The stops only change places among themselves.
+    expect(screen.getByLabelText('Brocken nach oben verschieben').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByLabelText('Torfhaus nach unten verschieben').props.accessibilityState.disabled).toBe(true);
+
+    await fireEvent.press(screen.getAllByLabelText('Stecknadel auf der Karte verschieben')[0]);
+    await moveMap(51.806, 10.571);
+    await fireEvent.press(screen.getByText('Hier starten'));
+    await save();
+    const moved = 'pin:51.80600,10.57100';
+    expect(mockUpdateTour).toHaveBeenLastCalledWith({ poiIds: [moved, 'stamp-1', 'stamp-2', moved] });
+
+    await fireEvent.press(screen.getAllByLabelText('Stecknadel entfernen')[0]);
+    expect(stations()).toEqual(['Brocken', 'Torfhaus']);
+  });
+
+  test('cancelling changes nothing, and a tapped marker takes precedence', async () => {
+    await renderScreen();
+    await fireEvent.press(await screen.findByText('Start mit Stecknadel setzen'));
+    await moveMap(51.805, 10.57);
+    await fireEvent.press(screen.getAllByLabelText('Abbrechen')[0]);
+    expect(stations()).toEqual(['Brocken', 'Torfhaus']);
+
+    await fireEvent.press(screen.getByText('Start mit Stecknadel setzen'));
+    await fireEvent.press(screen.getByLabelText(/^Parkplatz für 57/));
+    expect(screen.queryByTestId('start-pin')).toBeNull();
+    await fireEvent.press(screen.getByText('Hier starten'));
+    expect(stations()).toEqual(['Parkplatz für 57', 'Brocken', 'Torfhaus']);
+  });
+
+  test('says what to change when no way leads from it', async () => {
+    mockUpdateTour.mockRejectedValue(new HttpStatusError(422, 'x', '{"error":{"code":"TOUR_START_UNREACHABLE"}}'));
+    await renderScreen();
+    fakeTimers();
+    await fireEvent.press(await screen.findByText('Start mit Stecknadel setzen'));
+    await moveMap(51.805, 10.57);
+    await fireEvent.press(screen.getByText('Hier starten'));
+    await save();
+    expect(screen.getByText(/^Von deiner Stecknadel führt kein Wanderweg/)).toBeTruthy();
+  });
 });
