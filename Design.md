@@ -58,6 +58,7 @@ Schriftfamilien über `Fonts` aus `app/constants/theme.ts` verwenden. `Fonts.ser
 | Element | Größe / Zeilenhöhe | Gewicht / Ausrichtung |
 | --- | --- | --- |
 | Einstiegstitel | 32 / 39 | Serif, zentriert im Onboarding |
+| Titel eines Tabs | 24 / 30 | Serif, `tabTitle()` aus `app/constants/text-styles.ts` |
 | Kompakter Titel | 28 / 34 | Serif, z. B. über der Avatar-Auswahl |
 | Erklärung | 15 / 23 | Systemschrift, zentriert in Einstiegsansichten |
 | Kartentitel | 16 / 20 | 700, linksbündig |
@@ -67,6 +68,7 @@ Schriftfamilien über `Fonts` aus `app/constants/theme.ts` verwenden. `Fonts.ser
 | Eingabewert | 20 | Systemschrift |
 | Hinweis | 13 / 20 | Regulär |
 | Kleiner Hilfstext | 12 / 18 | Regulär |
+| Filterchip | 14 / 18 | 600, `filterChipLabel()` |
 | Eyebrow | 11 | 700, Großbuchstaben, Buchstabenabstand 2 |
 
 Großbuchstaben auf kurze Kontextlabels beschränken. Serifenschrift für zentrale Überschriften verwenden, Systemschrift für Zahlen, Metadaten, Bedienelemente und längere Texte. Listen und Detailinformationen bleiben linksbündig. Die Zentrierung des Onboardings ist kein Vorbild für jede Datenansicht.
@@ -91,6 +93,7 @@ Alle Größen sind React-Native-Layoutwerte, also logische Einheiten; im Web ent
 | Inhaltskarte / Auswahlkachel | 24 |
 | Vorteilskachel | 20 |
 | Eingabefeld | 16 |
+| Karte in Listen der Tabs (`Radii.card`) | 20 |
 | Standardbutton | 18 |
 | Hauptbutton unten | 22 |
 | Modal | 22 |
@@ -135,6 +138,18 @@ Bei der Überarbeitung anderer Ansichten zuerst festlegen, welche Aktion primär
 Ein sichtbares Label über dem Feld beschreibt die Eingabe. Platzhalter zeigen ein kurzes Beispiel und ersetzen das Label nicht. Ein knapper Hilfstext erklärt den erwarteten Umfang. Bei einer fehlenden Pflichtangabe bleibt die Weiter-Aktion deaktiviert. Bei Speicherfehlern bleiben Eingaben erhalten.
 
 Zahlen aus einem festen Bereich stellt man mit `StepSlider` (`app/components/step-slider.tsx`) statt mit einem Textfeld ein. Der Wert steht immer als Text über dem Regler, und senkrechtes Wischen scrollt weiter die Seite.
+
+### Filterchips
+
+Die Filter über den Listen (Stempelstellen, Touren, Freunde) nutzen `filterChip()` aus `app/constants/text-styles.ts`: weiße Fläche mit feiner Linie, 48 hoch. Der aktive Chip ist grün gefüllt. Die kleineren Umrisschips unter den Touren grenzen zusätzlich ein und bleiben deshalb ruhiger.
+
+### Leerzustände
+
+`EmptyState` zeigt erst die Illustration, dann Titel, Text und höchstens eine Aktion, alles zentriert.
+
+### Wander-Assistent
+
+Antworten bestehen aus den Bausteinen in `app/components/assistant/library.tsx` und stehen ohne eigene Sprechblase auf dem Seitenhintergrund; nur die Frage liegt auf einer Salbeifläche. Vor der ersten Frage steht, dass eine KI antwortet, der Hinweis auf mögliche Fehler bleibt unter dem Eingabefeld sichtbar. Der Senden-Knopf ist die Primäraktion, Vorschläge und Links bleiben nachgeordnet.
 
 ### Auswahlkacheln
 

@@ -1,4 +1,6 @@
 import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
+import { filterChip, filterChipLabel, tabTitle } from '@/constants/text-styles';
+import { AssistantEntry } from '@/components/assistant/assistant-entry';
 import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { triggerHaptic } from '@/lib/haptics-preferences';
@@ -115,7 +117,7 @@ function TourFilterPill({
   // The green fill follows the finger, so the active filter moves with the swipe.
   const { fill, label: text } = usePagerChipStyles(position, index, {
     active: colors.app.background,
-    inactive: colors.ink('#526452'),
+    inactive: colors.app.text,
   });
 
   return (
@@ -691,6 +693,7 @@ export default function ToursTabScreen() {
                 <Text style={styles.quickstartBody}>Stempel und Orte auswählen und deine Route planen.</Text>
               </LinearGradient>
             </Pressable>
+            <AssistantEntry />
 
             <View style={styles.loadingSearchRow}>
               <View style={styles.searchShell}>
@@ -925,6 +928,7 @@ export default function ToursTabScreen() {
                   <Text style={styles.quickstartBody}>Stempel und Orte auswählen und deine Route planen.</Text>
                 </LinearGradient>
               </Pressable>
+              <AssistantEntry />
             </View>
 
             <View style={styles.stickyControlsWrap}>
@@ -1145,12 +1149,7 @@ const useStyles = themedStyles((colors) => ({
     minWidth: 0,
     gap: 2,
   },
-  title: {
-    color: colors.app.text,
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '700',
-  },
+  title: tabTitle(colors),
   totalLabel: {
     color: colors.app.textMuted,
     fontSize: 12,
@@ -1227,15 +1226,7 @@ const useStyles = themedStyles((colors) => ({
     gap: 8,
     paddingHorizontal: 20,
   },
-  filterPill: {
-    minHeight: Layout.touchTarget,
-    justifyContent: 'center',
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: colors.fill('#ebe5d7'),
-    overflow: 'hidden',
-  },
+  filterPill: { ...filterChip(colors), overflow: 'hidden' },
   filterPillFill: {
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.app.primary,
@@ -1265,14 +1256,9 @@ const useStyles = themedStyles((colors) => ({
   filterPillPressed: {
     opacity: 0.85,
   },
-  filterPillLabel: {
-    color: colors.ink('#526452'),
-    fontSize: 12,
-    lineHeight: 16,
-  },
+  filterPillLabel: filterChipLabel(colors),
   filterPillLabelActive: {
     color: colors.app.background,
-    fontWeight: '700',
   },
   sortButton: {
     width: 108,

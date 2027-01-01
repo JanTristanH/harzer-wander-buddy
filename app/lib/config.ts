@@ -41,6 +41,8 @@ export const appConfig = {
   supabasePublishableKey: readConfig('supabasePublishableKey', process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY),
   supabaseOAuthProviders: readConfig('supabaseOAuthProviders', process.env.EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS)
     .split(',').map(provider => provider.trim()).filter(Boolean),
+  /** Service of the Wander-Assistent (docs/wander-assistent.md). Empty hides the assistant everywhere. */
+  assistantUrl: resolveBackendUrlForPlatform(process.env.EXPO_PUBLIC_ASSISTANT_URL?.trim().replace(/\/+$/, '') ?? ''),
 } as const;
 
 export function getMissingConfig() {

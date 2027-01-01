@@ -1,4 +1,5 @@
 import { showMessage } from '@/lib/confirm-action';
+import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { AdminNoticesPanel } from '@/components/admin-notices-panel';
 import { AdminSpecialStampsPanel } from '@/components/admin-special-stamps-panel';
@@ -329,7 +330,7 @@ const useStyles = themedStyles((colors) => ({
     fontSize: 27,
     lineHeight: 33,
     fontWeight: '700',
-    fontFamily: 'serif',
+    fontFamily: Fonts.serif,
   },
   subtitle: {
     color: colors.app.textMuted,

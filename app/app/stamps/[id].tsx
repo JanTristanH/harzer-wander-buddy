@@ -7,6 +7,8 @@ import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useVisitReveal, VisitFlightLayer, VisitHighlight } from '@/components/visit-reveal';
 import { StampCatalogInfo } from '@/components/stamp-catalog-info';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
+import { isSpecialStamp } from '@/lib/stamp-catalog';
+import { AssistantEntry } from '@/components/assistant/assistant-entry';
 import { StampNoticesSection } from '@/components/stamp-notices-section';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import { useBookletChoice } from '@/lib/booklet-choice';
@@ -57,7 +59,7 @@ import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { RouteSourceNote } from '@/components/route-source-note';
 import { SectionCard } from '@/components/section-card';
-import { AppColors, OnImage } from '@/constants/theme';
+import { AppColors, Fonts, OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
@@ -2051,7 +2053,7 @@ function StampDetailContent() {
                   accessibilityRole="button"
                   onPress={handleShare}
                   style={({ pressed }) => [styles.shareHeaderButton, pressed && styles.topButtonPressed]}>
-                  <Feather color={colors.ink('#3a4f84')} name="share-2" size={14} />
+                  <Feather color={colors.buddy.backIcon} name="share-2" size={14} />
                   <Text style={styles.shareHeaderButtonLabel}>Teilen</Text>
                 </Pressable>
                 {isAdmin ? (
@@ -2123,6 +2125,8 @@ function StampDetailContent() {
                   onPress={handleShowOnMap}
                   stamp={stamp}
                 />
+
+                {isSpecialStamp(stamp) ? null : <AssistantEntry stampNumber={Number(stamp.number)} />}
 
                 {hasActiveNotices ? null : noticesSection}
               </View>
@@ -2890,6 +2894,8 @@ export default function StampDetailScreen() {
 
 const useStyles = themedStyles((colors) => ({
   safeArea: {
+    // The stamp of the press animation waits outside the page and would widen it on web.
+    overflow: 'hidden',
     flex: 1,
     backgroundColor: colors.app.background,
   },
@@ -2964,13 +2970,13 @@ const useStyles = themedStyles((colors) => ({
     flexShrink: 1,
     paddingVertical: 8,
     minHeight: 48,
-    borderRadius: 10,
-    backgroundColor: colors.fill('#edf2fc'),
+    borderRadius: 24,
+    backgroundColor: colors.buddy.backSurface,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
     gap: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 16,
     shadowColor: AppColors.shadow,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
@@ -2979,16 +2985,16 @@ const useStyles = themedStyles((colors) => ({
   },
   shareHeaderButtonLabel: {
     flexShrink: 1,
-    color: colors.ink('#3a4f84'),
-    fontSize: 12,
+    color: colors.buddy.backIcon,
+    fontSize: 13,
     fontWeight: '700',
   },
   statusPill: {
     flexShrink: 1,
     paddingVertical: 8,
-    minHeight: 40,
-    borderRadius: 12,
-    paddingHorizontal: 14,
+    minHeight: 48,
+    borderRadius: 24,
+    paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -3076,7 +3082,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.app.text,
     fontSize: 24,
     lineHeight: 30,
-    fontFamily: 'serif',
+    fontFamily: Fonts.serif,
     ...Platform.select({ web: { textWrap: 'balance' } }),
   },
   description: {

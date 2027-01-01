@@ -6,6 +6,7 @@ import { useStepMotion } from '@/components/ui/motion';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
+import { Fonts } from '@/constants/theme';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
@@ -895,10 +896,9 @@ const useStyles = themedStyles((colors) => ({
   scroll: { paddingBottom: 24, gap: 16 },
   content: { paddingHorizontal: 24, gap: 17 },
   heading: {
+    fontFamily: Fonts.serif,
     fontSize: 30,
     lineHeight: 36,
-    fontWeight: '700',
-    letterSpacing: -0.7,
   },
   body: { fontSize: 17, lineHeight: 25 },
   label: { fontSize: 17, fontWeight: '600' },

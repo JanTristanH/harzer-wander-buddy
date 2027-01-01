@@ -1,3 +1,4 @@
+import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import React from 'react';
 import {
@@ -167,7 +168,7 @@ const useS = themedStyles((colors) => ({
     gap: 12,
   },
   name: {
-    fontFamily: 'serif',
+    fontFamily: Fonts.serif,
     fontWeight: '700',
     fontSize: 28,
     color: colors.ink('#20291f'),
@@ -181,7 +182,7 @@ const useS = themedStyles((colors) => ({
     width: '100%',
   },
   nameInput: {
-    fontFamily: 'serif',
+    fontFamily: Fonts.serif,
     fontWeight: '700',
     fontSize: 27,
     color: colors.ink('#20291f'),

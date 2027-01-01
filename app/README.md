@@ -161,6 +161,9 @@ secret in Expo configuration. The full setup, callbacks, identity mapping,
 SMTP requirements and acceptance checklist are in
 [the migration runbook](../docs/supabase-auth-migration.md).
 
+`EXPO_PUBLIC_ASSISTANT_URL` switches on the Wander-Assistent; without it the app shows no
+entry to it. See [the assistant guide](../docs/wander-assistent.md).
+
 ### Local web development and Supabase Auth
 
 Serve the exported web app through CAP and allowlist its exact callback URL.

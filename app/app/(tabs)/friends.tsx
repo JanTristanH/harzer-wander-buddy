@@ -1,4 +1,5 @@
 import { showMessage } from '@/lib/confirm-action';
+import { filterChip, filterChipLabel, tabTitle } from '@/constants/text-styles';
 import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
@@ -71,7 +72,7 @@ function FriendFilterChip({
   // The green fill follows the finger, so the active tab moves with the swipe.
   const { fill, label: text } = usePagerChipStyles(position, index, {
     active: colors.app.background,
-    inactive: colors.app.textSecondary,
+    inactive: colors.app.text,
   });
 
   return (
@@ -395,14 +396,7 @@ const useStyles = themedStyles((colors) => ({
     paddingTop: 20,
     paddingBottom: 160,
   },
-  title: {
-    color: colors.app.text,
-    fontFamily: Fonts.sans,
-    fontWeight: '700',
-    fontSize: 24,
-    lineHeight: 30,
-    marginBottom: 12,
-  },
+  title: { ...tabTitle(colors), marginBottom: 12 },
   filterRow: {
     flexDirection: 'row',
     gap: 8,
@@ -418,28 +412,14 @@ const useStyles = themedStyles((colors) => ({
     paddingBottom: 24,
     paddingHorizontal: 20,
   },
-  filterChip: {
-    minHeight: Layout.touchTarget,
-    justifyContent: 'center',
-    backgroundColor: colors.app.surface,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    overflow: 'hidden',
-  },
+  filterChip: { ...filterChip(colors), overflow: 'hidden' },
   filterChipFill: {
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.app.primary,
   },
-  filterChipLabel: {
-    color: colors.app.textSecondary,
-    fontFamily: Fonts.sans,
-    fontSize: 12,
-    lineHeight: 16,
-  },
+  filterChipLabel: filterChipLabel(colors),
   filterChipLabelActive: {
     color: colors.app.background,
-    fontWeight: '700',
   },
   centered: {
     alignItems: 'center',

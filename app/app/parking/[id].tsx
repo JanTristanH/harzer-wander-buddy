@@ -1,3 +1,4 @@
+import { tabTitle } from '@/constants/text-styles';
 import { showMessage } from '@/lib/confirm-action';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import Feather from '@expo/vector-icons/Feather';
@@ -770,12 +771,7 @@ const useStyles = themedStyles((colors) => ({
   descriptionSkeleton: {
     gap: 8,
   },
-  title: {
-    color: colors.app.text,
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '700',
-  },
+  title: tabTitle(colors),
   description: {
     color: colors.ink('#445244'),
     fontSize: 14,

@@ -1,0 +1,395 @@
+{
+  "root": "Answer",
+  "components": {
+    "Answer": {
+      "signature": "Answer(children: (Text | StampList | StampMap | SpecialStamps | Facts | Checklist | Notice | BadgeProgress | PageLink | Choices)[])",
+      "description": "Root container of every answer."
+    },
+    "Text": {
+      "signature": "Text(text: string)",
+      "description": "One short paragraph of plain German text. No Markdown, no links."
+    },
+    "StampList": {
+      "signature": "StampList(stamps: StampCard[])",
+      "description": "The recommended stations, best match first."
+    },
+    "StampCard": {
+      "signature": "StampCard(number: number, reason: string)",
+      "description": "One regular station. Name, photo and link are filled in from its number, so do not repeat them."
+    },
+    "StampMap": {
+      "signature": "StampMap(numbers: number[], title: string)",
+      "description": "Sketch of where two to six stations lie in relation to each other, with straight-line distances between neighbours in the list. It is not a hiking route."
+    },
+    "SpecialStamps": {
+      "signature": "SpecialStamps(keys: string[])",
+      "description": "Special stamps (Sonderstempel), which are not part of the 222 regular stations."
+    },
+    "Facts": {
+      "signature": "Facts(title: string, facts: Fact[])",
+      "description": "Key facts about one station or topic, such as start, length, walking time and difficulty. Leave out what the tools do not say."
+    },
+    "Fact": {
+      "signature": "Fact(label: string, value: string)",
+      "description": "One labelled value, e.g. Fact(\"Start\", \"Parkplatz Grenzmuseum Sorge\")."
+    },
+    "Checklist": {
+      "signature": "Checklist(title: string, items: string[])",
+      "description": "Things to pack or to do before the hike, up to eight short items the visitor can tick off."
+    },
+    "Notice": {
+      "signature": "Notice(text: string, tone: \"info\" | \"warning\")",
+      "description": "A hint the visitor must not miss. Use \"warning\" for closures, danger or missing information, \"info\" otherwise."
+    },
+    "BadgeProgress": {
+      "signature": "BadgeProgress(count: number)",
+      "description": "Progress to the next badge. Use it when the visitor says how many different regular stamps they have. The next badge is worked out from the count."
+    },
+    "PageLink": {
+      "signature": "PageLink(page: \"overview\" | \"special\" | \"badges\" | \"beginners\" | \"planner\")",
+      "description": "Button to a page of this website. \"planner\" suggests real circular hikes with route, walking time and elevation; use it when the visitor wants a route."
+    },
+    "Choices": {
+      "signature": "Choices(question: string, options: string[])",
+      "description": "Buttons that send the chosen text as the next question. Also use it to ask back when something important is missing."
+    }
+  },
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "Answer": {
+        "$ref": "#/$defs/Answer"
+      },
+      "Text": {
+        "$ref": "#/$defs/Text"
+      },
+      "StampList": {
+        "$ref": "#/$defs/StampList"
+      },
+      "StampCard": {
+        "$ref": "#/$defs/StampCard"
+      },
+      "StampMap": {
+        "$ref": "#/$defs/StampMap"
+      },
+      "SpecialStamps": {
+        "$ref": "#/$defs/SpecialStamps"
+      },
+      "Facts": {
+        "$ref": "#/$defs/Facts"
+      },
+      "Fact": {
+        "$ref": "#/$defs/Fact"
+      },
+      "Checklist": {
+        "$ref": "#/$defs/Checklist"
+      },
+      "Notice": {
+        "$ref": "#/$defs/Notice"
+      },
+      "BadgeProgress": {
+        "$ref": "#/$defs/BadgeProgress"
+      },
+      "PageLink": {
+        "$ref": "#/$defs/PageLink"
+      },
+      "Choices": {
+        "$ref": "#/$defs/Choices"
+      }
+    },
+    "required": [
+      "Answer",
+      "Text",
+      "StampList",
+      "StampCard",
+      "StampMap",
+      "SpecialStamps",
+      "Facts",
+      "Fact",
+      "Checklist",
+      "Notice",
+      "BadgeProgress",
+      "PageLink",
+      "Choices"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "Answer": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Text"
+                },
+                {
+                  "$ref": "#/$defs/StampList"
+                },
+                {
+                  "$ref": "#/$defs/StampMap"
+                },
+                {
+                  "$ref": "#/$defs/SpecialStamps"
+                },
+                {
+                  "$ref": "#/$defs/Facts"
+                },
+                {
+                  "$ref": "#/$defs/Checklist"
+                },
+                {
+                  "$ref": "#/$defs/Notice"
+                },
+                {
+                  "$ref": "#/$defs/BadgeProgress"
+                },
+                {
+                  "$ref": "#/$defs/PageLink"
+                },
+                {
+                  "$ref": "#/$defs/Choices"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "Root container of every answer."
+      },
+      "Text": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "One short paragraph of plain German text. No Markdown, no links."
+      },
+      "StampList": {
+        "type": "object",
+        "properties": {
+          "stamps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/StampCard"
+            }
+          }
+        },
+        "required": [
+          "stamps"
+        ],
+        "additionalProperties": false,
+        "description": "The recommended stations, best match first."
+      },
+      "StampCard": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "One regular station. Name, photo and link are filled in from its number, so do not repeat them."
+      },
+      "StampMap": {
+        "type": "object",
+        "properties": {
+          "numbers": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "numbers",
+          "title"
+        ],
+        "additionalProperties": false,
+        "description": "Sketch of where two to six stations lie in relation to each other, with straight-line distances between neighbours in the list. It is not a hiking route."
+      },
+      "SpecialStamps": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "additionalProperties": false,
+        "description": "Special stamps (Sonderstempel), which are not part of the 222 regular stations."
+      },
+      "Facts": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Fact"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "facts"
+        ],
+        "additionalProperties": false,
+        "description": "Key facts about one station or topic, such as start, length, walking time and difficulty. Leave out what the tools do not say."
+      },
+      "Fact": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "One labelled value, e.g. Fact(\"Start\", \"Parkplatz Grenzmuseum Sorge\")."
+      },
+      "Checklist": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "Things to pack or to do before the hike, up to eight short items the visitor can tick off."
+      },
+      "Notice": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "tone"
+        ],
+        "additionalProperties": false,
+        "description": "A hint the visitor must not miss. Use \"warning\" for closures, danger or missing information, \"info\" otherwise."
+      },
+      "BadgeProgress": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "additionalProperties": false,
+        "description": "Progress to the next badge. Use it when the visitor says how many different regular stamps they have. The next badge is worked out from the count."
+      },
+      "PageLink": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "special",
+              "badges",
+              "beginners",
+              "planner"
+            ]
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "additionalProperties": false,
+        "description": "Button to a page of this website. \"planner\" suggests real circular hikes with route, walking time and elevation; use it when the visitor wants a route."
+      },
+      "Choices": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "question",
+          "options"
+        ],
+        "additionalProperties": false,
+        "description": "Buttons that send the chosen text as the next question. Also use it to ask back when something important is missing."
+      }
+    }
+  },
+  "id": "harzer-wander-assistent",
+  "promptOptions": {
+    "additionalRules": [
+      "The root is always Answer. Start it with one short Text that answers the question directly.",
+      "Show every station you recommend as a StampCard inside one StampList, two to four stations. Never describe stations in Text only.",
+      "Write each reason for this visitor, in one or two sentences, using only facts from the tool results.",
+      "Add a StampMap only when the position of two or more stations to each other matters.",
+      "End with Choices when a follow-up is useful: two or three short questions the visitor could ask next, written from their point of view.",
+      "Numbers in StampCard and StampMap are plain integers such as 46, never \"HWN 46\"."
+    ],
+    "examples": [
+      "root = Answer([intro, list, hint, next])\nintro = Text(\"Diese beiden Ziele passen zu einem kurzen Ausflug mit Geschichte.\")\nlist = StampList([a, b])\na = StampCard(46, \"Der Rundweg ab dem Parkplatz Grenzmuseum ist 6,9 km lang und leicht.\")\nb = StampCard(1, \"An der Staumauer erinnern Grenzsäule und Tafeln an die deutsche Teilung.\")\nhint = Notice(\"Prüfe vor dem Start die aktuellen Wegesperrungen.\", \"info\")\nnext = Choices(\"Wie geht es weiter?\", [\"Wo parke ich bei HWN 46?\", \"Welche Stempel liegen in der Nähe?\"])",
+      "root = Answer([intro, progress])\nintro = Text(\"Mit 12 Stempeln hast du Bronze schon geschafft.\")\nprogress = BadgeProgress(12)"
+    ]
+  }
+}

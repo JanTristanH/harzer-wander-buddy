@@ -223,6 +223,7 @@ export default function RootLayout() {
                         <Stack.Screen name="profile/[userId]" />
                         <Stack.Screen name="profile/timeline/[userId]" />
                         <Stack.Screen name="profile/booklets/[id]" />
+                        <Stack.Screen name="assistant" />
                         <Stack.Screen name="tours/automatic" options={MAP_SCREEN_OPTIONS} />
                         <Stack.Screen name="tours/proposal" options={MAP_SCREEN_OPTIONS} />
                         <Stack.Screen name="tours/[id]/index" options={MAP_SCREEN_OPTIONS} />
