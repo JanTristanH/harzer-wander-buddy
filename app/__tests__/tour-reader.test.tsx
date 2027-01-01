@@ -140,7 +140,7 @@ test.each(["alice", "bob"])("handing the tour to Komoot is the main action and n
   await render(<TourScreen />);
   await fireEvent.press(screen.getByRole("button", { name: "An Komoot übergeben" }));
   expect(shareGpx).toHaveBeenCalledWith("Waldrunde.gpx", expect.stringContaining("<name>Waldrunde</name>"), "Komoot auswählen");
-  expect(screen.getByText(/^Speichere die Tour jetzt in Komoot/)).toBeTruthy();
+  expect(screen.getByText(/^Wenn du Komoot ausgewählt hast/)).toBeTruthy();
   expect(screen.queryByText(/gespeichert/)).toBeNull();
   await fireEvent.press(screen.getByLabelText("Touraktionen"));
   expect(screen.getByLabelText("Tour als GPX exportieren")).toBeTruthy();
@@ -151,7 +151,7 @@ test("a tour without route data explains why it cannot go to Komoot", async () =
   await fireEvent.press(screen.getByText("An Komoot übergeben"));
   expect(alert).toHaveBeenCalledWith("Übergabe an Komoot nicht möglich", expect.stringContaining("Wegdaten"));
   expect(shareGpx).not.toHaveBeenCalled();
-  expect(screen.queryByText(/^Speichere die Tour jetzt/)).toBeNull();
+  expect(screen.queryByText(/^Wenn du Komoot/)).toBeNull();
   alert.mockRestore();
 });
 test("readers can share the tour directly without opening the menu", async () => {

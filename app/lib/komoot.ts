@@ -18,7 +18,7 @@ export function komootTexts() {
   } : {
     action: 'An Komoot übergeben',
     description: `„An Komoot übergeben“ öffnet das Teilen-Menü mit deiner Tour als GPX-Datei. Wähle dort Komoot und speichere die Tour in Komoot. Fehlt Komoot im Menü, sichere die Datei und importiere sie in der Komoot-App oder auf komoot.com ${IMPORT_PATH}.`,
-    next: 'Speichere die Tour jetzt in Komoot. Fehlte Komoot im Teilen-Menü, hilft der Hinweis in den Details.',
+    next: 'Wenn du Komoot ausgewählt hast, speichere die Tour dort. Fehlte Komoot, hilft der Hinweis in den Details.',
   };
 }
 
