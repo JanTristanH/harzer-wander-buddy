@@ -5,7 +5,6 @@ import type { RouteCoordinate } from '@/lib/tour-route';
  * keeps it apart from the stops, because it can be a home address and tours are readable by others.
  */
 export const START_PIN_NAME = 'Stecknadel';
-export const START_PIN_COLOR = '#c2412d';
 export const START_PIN_PRIVACY = 'Nur du siehst deine Stecknadel. Für andere beginnt die Tour an der ersten Station.';
 const PREFIX = 'pin:';
 

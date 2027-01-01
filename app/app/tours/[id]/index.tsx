@@ -16,9 +16,10 @@ import { TourStopRow } from '@/components/tour-stop-row';
 import { formatRouteOrder } from '@/lib/tour-automation';
 import { canOfferParkingAsStart, insertStop, isRoundTrip, nearestStops, planTourInsertion, straightLineKm, suggestTourName } from '@/lib/tour-editing';
 import {
-  canSwapStops, isStartPin, removeStopAt, replaceStart, START_PIN_COLOR, START_PIN_NAME, START_PIN_PRIVACY,
+  canSwapStops, isStartPin, removeStopAt, replaceStart, START_PIN_NAME, START_PIN_PRIVACY,
   startPinCoordinate, startPinId,
 } from '@/lib/start-pin';
+import { START_PIN_IMAGE } from '@/lib/start-pin-image';
 import { formatDistance, formatDuration, formatRouteLeg } from '@/lib/tour-leg-format';
 import { formatTourElevation } from '@/lib/tour-elevation';
 import { buildGoogleMapsDirectionsUrl } from '@/lib/tour-links';
@@ -2543,12 +2544,9 @@ function TourEditor() {
             anchor={{ x: 0.5, y: 1 }}
             coordinate={state.coordinate}
             noticeBadge={parseActiveNotices(state.item.activeNotices).length > 0}
-            image={state.kind === 'pin' ? undefined : state.baseImage}
+            image={state.kind === 'pin' ? START_PIN_IMAGE : state.baseImage}
             pinType={state.item.kind === 'parking' ? 'parking' : state.item.stampType}
-            {...(state.kind === 'pin' ? {
-              pinColor: START_PIN_COLOR,
-              children: Platform.OS === 'web' ? <Text>{state.routeOrderLabel}</Text> : undefined,
-            } : Platform.OS === 'web' ? {
+            {...(Platform.OS === 'web' && state.kind !== 'pin' ? {
               selected: normalizedSelectedMapItemId === state.id.toLowerCase(),
               // The web map draws no overlay badges, so stops of the tour carry their order in the pin.
               pinColor: state.overlayKind === 'badge' ? colors.buddy.titleText : geometry.colors[state.baseImageKind],

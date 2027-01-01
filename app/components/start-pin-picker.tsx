@@ -1,7 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, { useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 import MapView, { type MapViewRef, type Region } from '@/components/maps/map-primitives';
 import { PageButton } from '@/components/page-shell';
@@ -11,13 +10,15 @@ import { Fonts, Layout } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { PointOfInterest } from '@/lib/api';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
+import { geometry } from '@/lib/map-marker-style';
 import { MAP_DETAIL_LONGITUDE_DELTA } from '@/lib/map-stamp-visibility';
 import { useOfflineMaps } from '@/lib/offline-map-store';
 import { isCoveredByPacks, OFFLINE_MAP_MAX_ZOOM } from '@/lib/offline-maps';
 import { buildParkingSuggestions, regularStampPoints, type LocatedPoint } from '@/lib/parking-suggestions';
 import { isPreviewMapBlocked } from '@/lib/preview-diagnostics';
 import { usePointsOfInterestQuery, useStampsOverviewQuery } from '@/lib/queries';
-import { START_PIN_COLOR, START_PIN_NAME } from '@/lib/start-pin';
+import { START_PIN_NAME } from '@/lib/start-pin';
+import { START_PIN_IMAGE } from '@/lib/start-pin-image';
 
 type Coordinate = { latitude: number; longitude: number };
 
@@ -25,9 +26,10 @@ const HARZ_REGION: Region = { latitude: 51.7544, longitude: 10.6182, latitudeDel
 const NO_POINTS: PointOfInterest[] = [];
 /** Close enough to recognise single ways and houses. */
 const PLACED_DELTA = 0.02;
-const PIN_SIZE = 48;
-/** The tip of the icon lies at 22 of its 24 units. */
-const PIN_TIP = PIN_SIZE * 22 / 24;
+const PIN_WIDTH = geometry.outputWidth;
+const PIN_HEIGHT = geometry.outputHeight;
+/** Below the tip, at 64 of 68 units, the image only holds the shadow. */
+const PIN_TIP = PIN_HEIGHT * 64 / geometry.height;
 /** Moving the map by this share of its width takes the choice back from a tapped marker. Zooming keeps it. */
 const MOVED_SHARE = 0.04;
 
@@ -163,9 +165,7 @@ export function StartPinPicker({ isOffline, pin, region, note, onClose, onChoose
               {selected ? null : (
                 <View pointerEvents="none" style={styles.pinArea}>
                   <View accessible accessibilityLabel="Stecknadel in der Kartenmitte" style={styles.pin} testID="start-pin">
-                    <MaterialIcons color="#ffffff" name="location-pin" size={PIN_SIZE + 6} style={styles.pinEdge} />
-                    <View style={styles.pinHole} />
-                    <MaterialIcons color={START_PIN_COLOR} name="location-pin" size={PIN_SIZE} />
+                    <Image accessible={false} fadeDuration={0} source={START_PIN_IMAGE} style={styles.pinImage} />
                   </View>
                 </View>
               )}
@@ -215,11 +215,8 @@ const useStyles = themedStyles((colors) => ({
   map: { flex: 1, width: '100%' },
   // Above the panes of the web map.
   pinArea: { position: 'absolute', top: '50%', left: '50%', zIndex: 1100 },
-  pin: { position: 'absolute', left: -PIN_SIZE / 2, top: -PIN_TIP, width: PIN_SIZE, height: PIN_SIZE },
-  // A light edge keeps the pin visible on woods and on the dark map.
-  pinEdge: { position: 'absolute', left: -3, top: -3 },
-  // Without it, markers below show through the hole of the icon.
-  pinHole: { position: 'absolute', left: 16, top: 10, width: 16, height: 16, borderRadius: 8, backgroundColor: '#ffffff' },
+  pin: { position: 'absolute', left: -PIN_WIDTH / 2, top: -PIN_TIP, width: PIN_WIDTH, height: PIN_HEIGHT },
+  pinImage: { width: PIN_WIDTH, height: PIN_HEIGHT },
   zoom: { position: 'absolute', right: 12, top: 12, gap: 8, zIndex: 1100 },
   zoomButton: {
     width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
