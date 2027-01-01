@@ -13,6 +13,7 @@ import { MotionPreference } from "@/hooks/motion-preference";
 import TourProposalScreen from "@/app/tours/proposal";
 import AutomaticTourScreen from "@/app/tours/automatic";
 import * as parkingSuggestions from "@/lib/parking-suggestions";
+import { HttpStatusError, type PremiumStatus } from "@/lib/api";
 import type { TourSuggestions } from "@/lib/tour-suggestions";
 
 let mockFocused = true;
@@ -43,6 +44,7 @@ let mockOnboarding: string | undefined;
 let mockResume: string | undefined;
 let mockLoadingPoints = false;
 let mockAutosave: string | undefined;
+let mockSession: string | undefined;
 let mockCompletedOnboarding = true;
 let mockAuthenticated = true;
 let mockProviders: string[] = [];
@@ -67,7 +69,7 @@ const mockOpenTab = jest.fn();
 jest.mock("@/hooks/use-open-tab", () => ({ useOpenTab: () => mockOpenTab }));
 jest.mock("expo-router", () => {
   const router = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true, canDismiss: () => true, dismissAll: jest.fn() };
-  return { usePreventRemove: () => jest.fn(), useRouter: () => router, useLocalSearchParams: () => ({ onboarding: mockOnboarding, resume: mockResume, autosave: mockAutosave }) };
+  return { usePreventRemove: () => jest.fn(), useRouter: () => router, useLocalSearchParams: () => ({ onboarding: mockOnboarding, resume: mockResume, autosave: mockAutosave, session: mockSession }) };
 });
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({
@@ -81,6 +83,8 @@ jest.mock("@/lib/auth", () => ({
     accessToken: "token",
   }),
 }));
+let mockPremium: PremiumStatus | undefined;
+jest.mock("@/lib/premium", () => ({ usePremiumStatus: () => ({ data: mockPremium }) }));
 jest.mock("@/lib/hiking-group", () => ({
   useHikingGroup: () => ({
     isLoading: false,
@@ -235,10 +239,12 @@ beforeEach(() => {
   mockSelectedFriends = [];
   mockSuggestions = undefined;
   mockGenerationError = null;
+  mockPremium = { enabled: false };
   mockOnboarding = undefined;
   mockResume = undefined;
   mockLoadingPoints = false;
   mockAutosave = undefined;
+  mockSession = undefined;
   mockProviders = [];
   mockCompletedOnboarding = true;
   mockAuthenticated = true;
@@ -906,4 +912,81 @@ test("an expired suggestion only offers replanning once back online", async () =
   await screen.rerender(<TourProposalScreen />);
   await fireEvent.press(screen.getByRole("button", { name: "Touren finden" }));
   expect(useRouter().replace).toHaveBeenCalledWith("/tours/automatic");
+});
+
+describe("Premium", () => {
+  const free: PremiumStatus = { enabled: true, premium: false, unconfirmed: false, limit: 5, remaining: 3 };
+  const approachNote = /Mit Premium siehst du auch die Autofahrt/;
+  const withoutApproach = () => {
+    mockSession = "session";
+    mockSuggestions = {
+      sessionId: "session", generatedAt: new Date().toISOString(), parameters: {} as TourSuggestions["parameters"],
+      searchLimited: false, savedTourIds: {}, results: [result("first")], approachRequiresPremium: true,
+    };
+  };
+
+  test("the free searches are named before the search and Premium is one tap away", async () => {
+    mockPremium = free;
+    await render(<AutomaticTourScreen />);
+    expect(screen.getByText(/beginnt und endet am nächsten passenden Parkplatz/)).toBeTruthy();
+    await openStepTwo();
+    expect(screen.getByText(/Noch 3 von 5 kostenlosen Berechnungen/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Touren finden" })).toBeEnabled();
+    await fireEvent.press(screen.getByRole("link", { name: "Mehr zu Premium" }));
+    expect(useRouter().push).toHaveBeenCalledWith("/premium");
+  });
+
+  test("with used up searches Premium replaces the search as the only main action", async () => {
+    mockPremium = { ...free, remaining: 0 };
+    mockGenerationError = new HttpStatusError(429, "Aufgebraucht");
+    await render(<AutomaticTourScreen />);
+    await openStepTwo();
+    expect(screen.getByText(/Du hast deine 5 kostenlosen Berechnungen/)).toBeTruthy();
+    expect(screen.queryByText("Aufgebraucht")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Touren finden" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Premium ansehen" }));
+    expect(useRouter().push).toHaveBeenCalledWith("/premium");
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  test("an account that could not be checked is not told that its searches are used up", async () => {
+    mockPremium = { ...free, unconfirmed: true, remaining: 0 };
+    await render(<AutomaticTourScreen />);
+    await openStepTwo();
+    expect(screen.getByRole("button", { name: "Touren finden" })).toBeEnabled();
+    expect(screen.getByText("Premium kann gerade nicht geprüft werden.")).toBeTruthy();
+    expect(screen.queryByText(/Du hast deine 5|kostenlosen Berechnungen/)).toBeNull();
+  });
+
+  test.each<[string, PremiumStatus | undefined]>([
+    ["switched off", { enabled: false }], ["not loaded", undefined], ["active", { enabled: true, premium: true, kind: "annual" }],
+  ])("nothing about Premium appears while it is %s", async (_, status) => {
+    mockPremium = status;
+    const planner = await render(<AutomaticTourScreen />);
+    expect(screen.getByText(/Dort beginnt und endet deine Runde/)).toBeTruthy();
+    await openStepTwo();
+    expect(screen.queryByText(/Premium|kostenlos/)).toBeNull();
+    await planner.unmount();
+    withoutApproach();
+    await render(<TourProposalScreen />);
+    expect(screen.getByText("Stationen")).toBeTruthy();
+    expect(screen.queryByText(approachNote)).toBeNull();
+  });
+
+  test("a proposal without the drive says so in the page, not in a dialog", async () => {
+    mockPremium = free;
+    withoutApproach();
+    await render(<TourProposalScreen />);
+    expect(screen.getByText(approachNote)).toHaveTextContent(/Start und Ziel der Runde: Parkplatz am Wald\./);
+    expect(screen.getByRole("link", { name: "Mehr zu Premium" })).toBeTruthy();
+  });
+
+  test("a proposal with the drive, or from a chosen parking spot, needs no note", async () => {
+    mockPremium = free;
+    withoutApproach();
+    delete mockSuggestions!.approachRequiresPremium;
+    await render(<TourProposalScreen />);
+    expect(screen.getByText("Stationen")).toBeTruthy();
+    expect(screen.queryByText(approachNote)).toBeNull();
+  });
 });

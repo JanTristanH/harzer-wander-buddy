@@ -402,3 +402,17 @@ entity ThemeStampLinks {
     position       : Integer;
     required       : Boolean default true;
 }
+
+// Private: found tour searches per account and calendar month (Europe/Berlin), see srv/premium.js.
+entity TourAutomationUsage {
+    key createdBy : User;
+    key month     : String(7);
+    used          : Integer default 0 not null;
+}
+
+// Private: the last Premium access that RevenueCat confirmed, for the time it does not answer.
+entity PremiumAccess {
+    key createdBy : User;
+    kind          : String(10) not null; // annual | pass
+    validUntil    : Timestamp not null;
+}

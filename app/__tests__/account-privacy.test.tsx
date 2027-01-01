@@ -6,6 +6,8 @@ import { useAuth } from '@/lib/auth';
 
 jest.mock('@/lib/api', () => ({ deleteMyAccount: jest.fn(), exportMyData: jest.fn() }));
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn() }));
+let mockPremium: object | undefined;
+jest.mock('@/lib/premium', () => ({ usePremiumStatus: () => ({ data: mockPremium }) }));
 const mockHasAppleIdentity = jest.fn(async () => false);
 const mockRequestAppleCode = jest.fn(async (): Promise<string | null> => 'apple-code');
 let mockNativeApple = true;
@@ -22,6 +24,7 @@ const getValidAccessToken = jest.fn(async () => 'token');
 beforeEach(() => {
   jest.clearAllMocks();
   mockNativeApple = true;
+  mockPremium = undefined;
   mockHasAppleIdentity.mockResolvedValue(false);
   mockRequestAppleCode.mockResolvedValue('apple-code');
   (useAuth as jest.Mock).mockReturnValue({ isAuthenticated: true, isOffline: false, logout, getValidAccessToken });
@@ -109,4 +112,10 @@ test('without native Apple sign-in the manual revocation hint is shown and delet
   await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
   expect(mockRequestAppleCode).not.toHaveBeenCalled();
   expect(deleteMyAccount).toHaveBeenCalledWith('token', null);
+});
+
+test.each([['annual', true], ['pass', false]])('before the deletion only the yearly subscription is said to go on (%s)', async (kind, shown) => {
+  mockPremium = { enabled: true, premium: true, kind };
+  await render(<AccountPrivacyScreen />);
+  expect(!!screen.queryByText(/Premium-Abo läuft im Store weiter/)).toBe(shown);
 });

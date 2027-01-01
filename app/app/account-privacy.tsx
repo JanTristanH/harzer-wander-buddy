@@ -12,6 +12,7 @@ import { hasAppleIdentity, MANUAL_APPLE_REVOCATION_HINT, requestAppleAuthorizati
 import { useAuth } from '@/lib/auth';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
+import { usePremiumStatus } from '@/lib/premium';
 
 export default function AccountPrivacyScreen() {
   const styles = useStyles();
@@ -25,6 +26,7 @@ export default function AccountPrivacyScreen() {
   const [deleteError, setDeleteError] = useState('');
   const [deleteResult, setDeleteResult] = useState('');
   const { offer: legacyAccount } = useLegacyAccountOffer({ active: isAuthenticated });
+  const { data: premium } = usePremiumStatus();
   const [manualAppleRevocation, setManualAppleRevocation] = useState(false);
   useEffect(() => {
     let active = true;
@@ -110,6 +112,7 @@ export default function AccountPrivacyScreen() {
       <PageCard>
         <Text accessibilityRole="header" style={styles.cardTitle}>Konto endgültig löschen</Text>
         <Text style={styles.text}>Die Löschung ist endgültig. Exportiere deine Daten vorher, wenn du sie behalten möchtest.</Text>
+        {premium?.kind === 'annual' ? <Text style={styles.text}>Dein Premium-Abo läuft im Store weiter, auch ohne Konto. Kündige es vorher dort.</Text> : null}
         {manualAppleRevocation ? <Text style={styles.text}>{MANUAL_APPLE_REVOCATION_HINT}</Text> : null}
         <Text style={styles.hint}>Gib zur Bestätigung LÖSCHEN ein. Weitere Informationen zu Sicherungskopien und Löschfristen findest du in der Datenschutzerklärung.</Text>
         <TextInput accessibilityLabel="Bestätigung der Kontolöschung" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} placeholder="LÖSCHEN" placeholderTextColor={buddy.placeholder} style={styles.input} />

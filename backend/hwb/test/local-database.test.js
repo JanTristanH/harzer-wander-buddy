@@ -45,4 +45,6 @@ test('local setup normalizes walking times once and preserves incomplete tours a
   await prepareLocalDatabase(source, target);
   assert.equal(local.prepare('SELECT ID FROM hwb_db_Stampings').get().ID, 'visit');
   assert.deepEqual(local.prepare('SELECT ID, decidedAt FROM hwb_db_ModerationDecisions').all(), []);
+  assert.deepEqual(local.prepare('SELECT createdBy, used FROM hwb_db_TourAutomationUsage').all(), []);
+  assert.deepEqual(local.prepare('SELECT createdBy, validUntil FROM hwb_db_PremiumAccess').all(), []);
 });

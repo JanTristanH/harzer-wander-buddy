@@ -1,5 +1,6 @@
 const cds = require("@sap/cds");
 const { compactCoordinatesResult } = require("./route-geometry");
+const { isPremiumEnabled } = require("./premium");
 const { createGuestRouteLimiter, validateGuestParameters } = require("./guest-route-planning");
 
 module.exports = class extends cds.ApplicationService {
@@ -18,7 +19,7 @@ module.exports = class extends cds.ApplicationService {
       const { planHikingRoutes, GUEST_PLANNER_ID } = require("./hwb-service");
       const api = await cds.connect.to("api");
       const outcome = await limitGuestRoutes(() =>
-        planHikingRoutes.call(api, params, [GUEST_PLANNER_ID], GUEST_PLANNER_ID));
+        planHikingRoutes.call(api, params, [GUEST_PLANNER_ID], GUEST_PLANNER_ID, { withApproach: !isPremiumEnabled() }));
       if (outcome.limited) {
         req.http?.res?.setHeader("Retry-After", "60");
         return req.reject(429, "Too many guest route requests. Please try again in a minute.");

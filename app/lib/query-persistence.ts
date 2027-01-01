@@ -411,6 +411,8 @@ export const queryPersistOptions = {
       // The key contains the position of the user.
       && query.queryKey[0] !== 'route-to-stamp-from-position'
       && query.queryKey[0] !== 'admin-notices'
+      && query.queryKey[0] !== 'premium-status'
+      && query.queryKey[0] !== 'premium-offers'
       && query.queryKey[0] !== 'legacy-account-candidate'
       && query.queryKey[0] !== 'legacy-account-dismissed'
       && query.queryKey[0] !== appAnnouncementKey[0]

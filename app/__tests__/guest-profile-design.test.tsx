@@ -15,6 +15,7 @@ jest.mock('@/lib/auth', () => ({
 jest.mock('@/lib/queries', () => ({
   useStampBookletsQuery: () => ({}), usePendingNoticeBadge: () => null, useProfileOverviewQuery: () => ({}),
 }));
+jest.mock('@/lib/premium', () => ({ usePremiumStatus: () => ({}) }));
 
 // The onboarding promises guests that the profile can change the design.
 test('guests can change the design in the locked profile', async () => {
