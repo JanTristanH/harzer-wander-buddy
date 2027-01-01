@@ -109,15 +109,17 @@ export function TourExperience({
           )}
         </>
       )}
-      footer={(compact) => (
+      footer={() => (
         <>
-          {notification && !compact && (
+          {notification && (
             <Text accessibilityLiveRegion="polite" style={styles.notification}>{notification}</Text>
           )}
           {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           <PlannerButton title={primaryLabel} onPress={onPrimary} disabled={disabled || busy} loading={busy} />
-          {onSecondary && <FooterLink label={secondaryLabel} onPress={onSecondary} />}
-          {onParameters && <FooterLink label={parametersDisabled ? parametersLabel + ' · Nur mit Internetverbindung' : parametersLabel} disabled={parametersDisabled} onPress={onParameters} />}
+          <View style={styles.links}>
+            {onParameters && <FooterLink label={parametersDisabled ? parametersLabel + ' · Nur mit Internetverbindung' : parametersLabel} disabled={parametersDisabled} onPress={onParameters} />}
+            {onSecondary && <FooterLink label={secondaryLabel} onPress={onSecondary} />}
+          </View>
         </>
       )}>
       <Text style={styles.details}>
@@ -211,6 +213,7 @@ const useStyles = themedStyles((colors) => ({
   group: { marginTop: 12 },
   notification: { color: colors.buddy.link, fontSize: 12 },
   error: { color: colors.buddy.error },
-  link: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  linkLabel: { color: colors.buddy.link, fontWeight: '600' },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: 16 },
+  link: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  linkLabel: { color: colors.buddy.link, fontWeight: '600', textAlign: 'center' },
 }));

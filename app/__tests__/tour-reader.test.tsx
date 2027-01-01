@@ -1,8 +1,9 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo, Linking, Share } from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { AccessibilityInfo, Alert, Linking, Share } from "react-native";
 import TourScreenView from "@/components/tour-screen";
 import { resetFailedImages } from "@/lib/image-retry";
+import { shareGpx } from "@/lib/share-gpx";
 // The stock mock returns a new shared value on every render, resetting the sheet.
 jest.mock("react-native-reanimated", () => {
   const mock = jest.requireActual("react-native-reanimated/mock");
@@ -133,12 +134,25 @@ test("a direct link without history falls back to the tours tab", async () => {
   expect(mockReplace).toHaveBeenCalledWith("/tours");
   expect(mockBack).not.toHaveBeenCalled();
 });
-test("the return action on a tour without directions also uses history", async () => {
-  mockUser = "bob";
+test.each(["alice", "bob"])("handing the tour to Komoot is the main action and never claims it was saved (%s)", async (user) => {
+  mockUser = user;
+  mockWithRoute = true;
   await render(<TourScreen />);
-  await fireEvent.press(screen.getByText("Zurück zu Touren"));
-  expect(mockBack).toHaveBeenCalledTimes(1);
-  expect(mockReplace).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole("button", { name: "An Komoot übergeben" }));
+  expect(shareGpx).toHaveBeenCalledWith("Waldrunde.gpx", expect.stringContaining("<name>Waldrunde</name>"), "Komoot auswählen");
+  expect(screen.getByText(/^Wenn du Komoot ausgewählt hast/)).toBeTruthy();
+  expect(screen.queryByText(/gespeichert/)).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Touraktionen"));
+  expect(screen.getByLabelText("Tour als GPX exportieren")).toBeTruthy();
+});
+test("a tour without route data explains why it cannot go to Komoot", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  await render(<TourScreen />);
+  await fireEvent.press(screen.getByText("An Komoot übergeben"));
+  expect(alert).toHaveBeenCalledWith("Übergabe an Komoot nicht möglich", expect.stringContaining("Wegdaten"));
+  expect(shareGpx).not.toHaveBeenCalled();
+  expect(screen.queryByText(/^Wenn du Komoot/)).toBeNull();
+  alert.mockRestore();
 });
 test("readers can share the tour directly without opening the menu", async () => {
   mockUser = "bob";
@@ -227,7 +241,7 @@ test("offline ownership does not enable writing and signed-out readers request l
   const view = await render(<TourScreen />);
   expect(screen.getByRole("link", { name: "Du" }).props.href).toBe("/own-profile");
   expect(
-    screen.getByRole("button", { name: "Tour bearbeiten" }).props
+    screen.getByRole("button", { name: "Tour bearbeiten · Nur mit Internetverbindung" }).props
       .accessibilityState.disabled,
   ).toBe(true);
   await view.unmount();
@@ -310,4 +324,26 @@ it("keeps the start pin out of the navigation link and tells its owner who sees 
   expect(String(openURL.mock.calls[0][0])).toContain("51.8");
   expect(String(openURL.mock.calls[0][0])).not.toMatch(/51\.801|10\.603/);
   openURL.mockRestore();
+});
+
+it("asks before a file with the start pin goes to Komoot", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  mockPath = [{ rank: 0, travelTime: {
+    fromPoi: "pin:51.80123,10.60321", toPoi: "s", durationSeconds: 900, distanceMeters: 1000, positionString: "10.6;51.7;0;10.61;51.8;0",
+  } }];
+  await render(<TourScreen />);
+  await fireEvent.press(screen.getByText("An Komoot übergeben"));
+  expect(alert).toHaveBeenCalledWith("Stecknadel mit übergeben?", expect.any(String), expect.any(Array));
+  expect(shareGpx).not.toHaveBeenCalled();
+  await act(async () => alert.mock.calls[0][2]?.[1].onPress?.());
+  expect(shareGpx).toHaveBeenCalledTimes(1);
+  alert.mockRestore();
+});
+it("offers others no Komoot handover for a tour with a single stop", async () => {
+  mockUser = "bob";
+  mockPoints = [{ ID: "s", name: "Brocken", poiType: "stamp", stampNumber: "9", latitude: 51.8, longitude: 10.61 }];
+  mockPath = [{ rank: 0, travelTime: { toPoi: "s" } }];
+  await render(<TourScreen />);
+  expect(screen.queryByText("An Komoot übergeben")).toBeNull();
+  expect(screen.queryByText(/Komoot/)).toBeNull();
 });

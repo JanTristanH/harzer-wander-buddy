@@ -5,7 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Pressable, Text, View } from 'react-native';
 import type { TourPathEntry } from '@/lib/api';
 import { buildTourGpx, type TourGpxMode } from '@/lib/tour-gpx';
-import { isStartPin } from '@/lib/start-pin';
+import { isSingleStopPath, isStartPin } from '@/lib/start-pin';
 import { shareGpx } from '@/lib/share-gpx';
 
 export function TourGpxExport({ name, path, disabled = false, onExported, renderTrigger }: {
@@ -16,8 +16,6 @@ export function TourGpxExport({ name, path, disabled = false, onExported, render
   const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  // To others, a tour from a private start to one stop has no walk that could be exported.
-  const isSingleStop = path.length === 1 && !path[0].travelTime?.fromPoi && !path[0].travelTime?.positionString;
   async function handleExport(mode: TourGpxMode) {
     if (busy || disabled) return;
     setBusy(true);
@@ -32,7 +30,7 @@ export function TourGpxExport({ name, path, disabled = false, onExported, render
       setBusy(false);
     }
   }
-  if (isSingleStop) return null;
+  if (isSingleStopPath(path)) return null;
   if (choosing) return <View style={styles.choices}>
     <Text style={styles.question}>Wie möchtest du exportieren?</Text>
     {path.some(({ travelTime }) => isStartPin(travelTime?.fromPoi))

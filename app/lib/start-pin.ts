@@ -1,3 +1,4 @@
+import type { TourPathEntry } from '@/lib/api';
 import type { RouteCoordinate } from '@/lib/tour-route';
 
 /**
@@ -54,4 +55,9 @@ export function removeStopAt(stopIds: string[], index: number) {
 /** The pin always stays at the start and the end of its round trip. */
 export function canSwapStops(stopIds: string[], index: number, target: number) {
   return [index, target].every((position) => position >= 0 && position < stopIds.length && !isStartPin(stopIds[position]));
+}
+
+/** To others, a tour from a private start to one stop has no walk that could be exported. */
+export function isSingleStopPath(path: TourPathEntry[]) {
+  return path.length === 1 && !path[0].travelTime?.fromPoi && !path[0].travelTime?.positionString;
 }
