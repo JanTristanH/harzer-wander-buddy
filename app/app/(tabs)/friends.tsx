@@ -5,7 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useScrollToTop } from 'expo-router/react-navigation';
-import React, { useEffect, useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -16,7 +16,7 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { type SharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
@@ -135,6 +135,8 @@ export default function FriendsScreen() {
     },
     testID: 'friends-tab-swipe',
   });
+  // Scrolling the filters must not turn the page below them.
+  const filterGesture = Gesture.Native().blocksExternalGesture(pager.gesture);
 
   const requestsLabel = `Anfragen (${data?.incomingRequestCount ?? 0})`;
   const sentLabel = `Gesendet${data && data.outgoingRequestCount > 0 ? ` (${data.outgoingRequestCount})` : ''}`;
@@ -237,24 +239,26 @@ export default function FriendsScreen() {
           showsVerticalScrollIndicator={false}>
           <Text style={styles.title}>Freunde</Text>
 
-          <ScrollView
-            contentContainerStyle={styles.filterRow}
-            horizontal
-            ref={filterScrollRef}
-            showsHorizontalScrollIndicator={false}
-            style={styles.filterScroll}
-            testID="friends-filter-scroll">
-            {FILTERS.map((filter, index) => (
-              <FriendFilterChip
-                key={filter}
-                active={activeFilter === filter}
-                index={index}
-                label={filter === 'requests' ? requestsLabel : filter === 'sent' ? sentLabel : FILTER_LABELS[filter]}
-                onPress={() => pager.goTo(index)}
-                position={pager.position}
-              />
-            ))}
-          </ScrollView>
+          <GestureDetector gesture={filterGesture}>
+            <ScrollView
+              contentContainerStyle={styles.filterRow}
+              horizontal
+              ref={filterScrollRef}
+              showsHorizontalScrollIndicator={false}
+              style={styles.filterScroll}
+              testID="friends-filter-scroll">
+              {FILTERS.map((filter, index) => (
+                <FriendFilterChip
+                  key={filter}
+                  active={activeFilter === filter}
+                  index={index}
+                  label={filter === 'requests' ? requestsLabel : filter === 'sent' ? sentLabel : FILTER_LABELS[filter]}
+                  onPress={() => pager.goTo(index)}
+                  position={pager.position}
+                />
+              ))}
+            </ScrollView>
+          </GestureDetector>
 
           {isRefreshing ? <Text style={styles.refreshHint}>Aktualisiere Daten im Hintergrund...</Text> : null}
 
