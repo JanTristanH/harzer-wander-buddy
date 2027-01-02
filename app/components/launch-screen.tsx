@@ -184,10 +184,15 @@ function LaunchScreen() {
   }, [circle, launched, opacity, pictureOpacity]);
   useEffect(() => {
     if (!closing) return;
-    if (choiceKnown && skips) {
+    const open = () => { SplashScreen.hide(); setLaunched(true); };
+    if (!choiceKnown) {
+      // Rather no animation than one that was switched off.
+      const timer = setTimeout(open, PICTURE_TIMEOUT_MS);
+      return () => clearTimeout(timer);
+    }
+    if (skips) {
       // Ends once the UI thread has drawn the first screen, so nothing unfinished flashes up.
       const drawn = Animated.timing(new Animated.Value(0), { toValue: 1, duration: CALM_MS, useNativeDriver: native });
-      const open = () => { SplashScreen.hide(); setLaunched(true); };
       drawn.start(({ finished }) => { if (finished) open(); });
       const timer = setTimeout(open, SKIP_TIMEOUT_MS);
       return () => {
@@ -195,12 +200,8 @@ function LaunchScreen() {
         drawn.stop();
       };
     }
-    if (!choiceKnown || !pictureShown) {
-      const timer = setTimeout(() => {
-        SplashScreen.hide();
-        setChoiceKnown(true);
-        setPictureShown(true);
-      }, PICTURE_TIMEOUT_MS);
+    if (!pictureShown) {
+      const timer = setTimeout(() => { SplashScreen.hide(); setPictureShown(true); }, PICTURE_TIMEOUT_MS);
       return () => clearTimeout(timer);
     }
     let animation: Animated.CompositeAnimation;

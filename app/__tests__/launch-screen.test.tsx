@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as SplashScreen from 'expo-splash-screen';
+import { Animated } from 'react-native';
 import { launchHandoff } from '@/components/launch-handoff';
 import { LaunchScreenHost } from '@/components/launch-screen';
 import { MotionPreference } from '@/hooks/motion-preference';
-import { setSkipsLaunchAnimation } from '@/lib/launch-animation-preference';
 
 const mockSetParams = jest.fn();
 let mockIntro: string | undefined;
@@ -14,6 +14,12 @@ jest.mock('@/lib/auth', () => ({ useAuth: () => ({ retryStart: mockRetryStart })
 jest.mock('@/lib/cold-start', () => ({
   isColdStart: () => mockColdStart,
   endColdStart: () => { mockColdStart = false; },
+}));
+let mockSkips = false;
+let mockChoiceRead: Promise<void>;
+jest.mock('@/lib/launch-animation-preference', () => ({
+  useSkipsLaunchAnimation: () => mockSkips,
+  loadLaunchAnimationPreference: () => mockChoiceRead,
 }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ setParams: mockSetParams }),
@@ -26,9 +32,12 @@ jest.mock('expo-splash-screen', () => ({
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.spyOn(Animated, 'timing').mockClear();
   mockIntro = '1';
   mockSegments = ['onboarding'];
   mockColdStart = true;
+  mockSkips = false;
+  mockChoiceRead = Promise.resolve();
   mockSetParams.mockReset().mockImplementation(() => { mockIntro = undefined; });
 });
 afterEach(() => jest.useRealTimers());
@@ -67,28 +76,42 @@ async function start({ reduced = false, reportsPicture = true } = {}) {
   await view.rerender(host());
 }
 
+/** Whether the circle around Buddy has begun to close. */
+const shrinks = () => jest.mocked(Animated.timing).mock.calls.some(([, config]) => config.duration === 800);
+
 test('closes the launch picture above the already usable list', async () => {
   await start();
   expect(picture()).toBeTruthy();
   expect(screen.queryByLabelText('Harzer Wander Buddy')).toBeNull();
   expect(mockColdStart).toBe(true);
-  await act(async () => { jest.advanceTimersByTime(1000); });
+  await act(async () => { jest.advanceTimersByTime(600); });
+  expect(shrinks()).toBe(true);
+  await act(async () => { jest.advanceTimersByTime(400); });
   expect(picture()).toBeNull();
   expect(mockColdStart).toBe(false);
 });
 
 test.each([false, true])('opens the list without the animation when it is switched off (reduced motion: %s)', async (reduced) => {
-  await setSkipsLaunchAnimation(true);
-  try {
-    // The picture need not have loaded; nothing waits for it.
-    await start({ reduced, reportsPicture: false });
-    expect(screen.queryByTestId('launch-screen', { includeHiddenElements: true })).toBeTruthy();
-    await act(async () => { jest.advanceTimersByTime(200); });
-    expect(picture()).toBeNull();
-    expect(mockColdStart).toBe(false);
-  } finally {
-    await setSkipsLaunchAnimation(false);
+  mockSkips = true;
+  // The picture need not have loaded; nothing waits for it.
+  await start({ reduced, reportsPicture: false });
+  expect(picture()).toBeTruthy();
+  await act(async () => { jest.advanceTimersByTime(200); });
+  expect(picture()).toBeNull();
+  expect(shrinks()).toBe(false);
+  expect(mockColdStart).toBe(false);
+});
+
+test('never starts the animation while the choice is unknown, even if it cannot be read', async () => {
+  mockChoiceRead = new Promise(() => {});
+  await start();
+  for (let waited = 0; waited < 380; waited += 20) {
+    await act(async () => { jest.advanceTimersByTime(20); });
+    expect(picture()).toBeTruthy();
+    expect(shrinks()).toBe(false);
   }
+  await act(async () => { jest.advanceTimersByTime(40); });
+  expect(picture()).toBeNull();
 });
 
 test('only fades with reduced motion', async () => {
