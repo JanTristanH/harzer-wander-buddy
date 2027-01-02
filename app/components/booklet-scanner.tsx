@@ -147,7 +147,8 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
   // The right side of a spread cannot be the first page of the booklet.
   const starts = pageStarts.filter(first => first >= page.first - Number(page.source.first) + 1);
   const project = pageProjection(page.corners);
-  const fields = special ? page.ink.map(() => undefined) : bookletPage(stamps, page.first);
+  // Numbers that are only guessed would name the wrong places.
+  const fields = special || !numbered ? page.ink.map(() => undefined) : bookletPage(stamps, page.first);
   return <>
     <View style={[styles.header, styles.wrap]}>
       <Text style={styles.label}>{numbered ? '' : 'Vermutlich '}{pageName(page)}</Text>
@@ -738,7 +739,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label="Neu beginnen" secondary disabled={!points.length} onPress={() => setPoints([])} />
           <Action label="Abbrechen" secondary onPress={() => { setPoints(null); setMessage(''); }} />
         </> : page ? <>
-          <Text style={styles.copy}>{!page.source.numbered ? 'Die Nummern waren im Foto nicht lesbar. Wähle die passende Seite, dann geht es weiter.'
+          <Text style={styles.copy}>{!page.source.numbered ? 'Die Nummern waren im Foto nicht lesbar. Wähle die passende Seite oder „Seite mit Sonderstempeln“, dann geht es weiter.'
             : page.source.special ? 'Stimmt die Anzahl? Tippe auf Felder zum Ändern. Welche Sonderstempel es sind, wählst du in der Übersicht.'
               : `Stimmt alles? Tippe auf Felder zum Ändern.${page.first + 11 > 222 ? ' Felder ohne Nummer werten wir nicht aus. Tippe sie an, wenn dort ein Stempel ist.' : ''}`}</Text>
           <PageGrid key={index} page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink, edited: ink.map((value, i) => !!page.edited?.[i] || value !== page.ink[i]) })} onPageChange={changePage} />
@@ -759,16 +760,20 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           </View>}
           {(specials.length > 0 || unassigned > 0) && <View style={styles.summary}>
             <Text style={styles.label}>Sonderstempel</Text>
-            <Text style={styles.copy}>{unassigned > 0
-              ? `${unassigned === 1 ? '1 weiterer Stempel' : `${unassigned} weitere Stempel`} erkannt, aber nicht zugeordnet.${specials.length ? ` Wähle aus, ${unassigned === 1 ? 'welcher es ist' : 'welche es sind'}.` : ' In der App fehlt gerade ein passender Sonderstempel.'}`
-              : chosenSpecials.length ? 'Von dir ausgewählt:' : 'Hast du auch Sonderstempel im Heft? Wir erkennen sie nicht automatisch, du kannst sie hier auswählen.'}</Text>
-            {chosenSpecials.length > 0 && <StampList items={chosenSpecials} days={days} />}
+            {chosenSpecials.length > 0 && <>
+              <Text style={styles.copy}>Von dir zugeordnet:</Text>
+              <StampList items={chosenSpecials} days={days} />
+            </>}
+            {(unassigned > 0 || !chosenSpecials.length) && <Text style={styles.copy}>{unassigned > 0
+              ? `${chosenSpecials.length ? 'Noch offen: ' : ''}${unassigned === 1 ? '1 weiterer Stempel' : `${unassigned} weitere Stempel`} erkannt, aber nicht zugeordnet.${specials.length ? ` Wähle aus, ${unassigned === 1 ? 'welcher es ist' : 'welche es sind'}.` : ' In der App fehlt gerade ein passender Sonderstempel.'}`
+              : 'Hast du auch Sonderstempel im Heft? Wir erkennen sie nicht automatisch, du kannst sie hier auswählen.'}</Text>}
             {specials.length > 0 && <Action label={chosenSpecials.length ? 'Sonderstempel ändern' : 'Sonderstempel auswählen'} secondary onPress={() => setDialog('specials')} />}
           </View>}
           {pages.map((item, i) => <Pressable key={i} accessibilityRole="button" onPress={() => { go(i); setEditing(true); }} style={styles.summary}>
             <Text style={styles.label}>Seite {i + 1} · {pageName(item)}</Text>
             {item.source.special ? <Text style={styles.copy}>{unassignedStamps([item], stamps) || 'Kein'} Stempel erkannt</Text>
               : <StampList items={selectedStamps([item], stamps, saved)} days={days} />}
+            {!item.source.special && unassignedStamps([item], stamps) > 0 && <Text style={styles.copy}>Dazu {unassignedStamps([item], stamps)} Stempel ohne Nummer</Text>}
             <Text style={styles.link}>Auswahl ändern</Text>
           </Pressable>)}
           {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
@@ -857,6 +862,7 @@ function FinishedPage({ count, booklet, feedback, onCelebrated, onClose }: {
 }) {
   const styles = useStyles();
   const openBadges = useOpenBadges();
+  const { hasCompletedOnboarding } = useAuth();
   const { isVisible, play, progress } = useCompletionConfetti();
   const hasNew = count > 0;
   useEffect(() => { if (hasNew) void triggerHaptic('success'); }, [hasNew]);
@@ -867,7 +873,7 @@ function FinishedPage({ count, booklet, feedback, onCelebrated, onClose }: {
     <PageShell eyebrow={booklet?.name ?? 'Stempelheft'} title={count ? 'Stempel gespeichert' : 'Schon gesammelt'}
       subtitle={summary} onBack={onClose} maxWidth={520}>
       {count > 0 && <View style={styles.celebration}><StampSelectionCelebration count={count} newStamps onSeal={play} onFinish={onCelebrated} /></View>}
-      <PageButton label={booklet ? 'Zum Heft' : 'Zur Stempelliste'} onPress={onClose} variant="primary" />
+      <PageButton label={booklet ? 'Zum Heft' : hasCompletedOnboarding ? 'Zur Stempelliste' : 'Weiter'} onPress={onClose} variant="primary" />
       {/* Below the button, so nothing moves under the finger when the badges arrive. */}
       <View accessibilityLiveRegion="polite">
         {feedback && <DialogCard>

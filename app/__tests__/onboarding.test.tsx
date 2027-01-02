@@ -377,6 +377,7 @@ test('continues from the open friend search without losing a request that is sti
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   await advance('Wanderbuddies finden');
   await fireEvent.press(screen.getByLabelText('Suche schließen'));
   expect(screen.queryByPlaceholderText('Name oder Nutzername suchen')).toBeNull();

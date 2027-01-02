@@ -394,7 +394,7 @@ test('leaves special stamps to the user, counts them on their page and saves the
   expect(screen.queryByText('Aholzwarte')).toBeNull();
   await fireEvent.press(screen.getByText('Jungborn'));
   await fireEvent.press(screen.getByText('1 Sonderstempel übernehmen'));
-  expect(screen.getByText(/^1 weiterer Stempel erkannt, aber nicht zugeordnet/)).toBeTruthy();
+  expect(screen.getByText(/^Noch offen: 1 weiterer Stempel erkannt, aber nicht zugeordnet/)).toBeTruthy();
   await fireEvent.press(screen.getByText('1 Stempel speichern'));
   expect(await screen.findByText('1 neuer Stempel wurde gespeichert.')).toBeTruthy();
   expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: 'Jungborn' }]);
@@ -409,6 +409,9 @@ test('keeps changed fields when a special page brings the other side of its phot
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('Feld 8 ohne Zuordnung'));
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  expect(screen.getByText('Dazu 1 Stempel ohne Nummer')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Zurück'));
   await fireEvent.press(screen.getByLabelText('Andere Seite wählen'));
   await fireEvent.press(screen.getByText('Keine Nummern: Seite mit Sonderstempeln'));
   expect(await screen.findByText('Seite 1 von 2')).toBeTruthy();
