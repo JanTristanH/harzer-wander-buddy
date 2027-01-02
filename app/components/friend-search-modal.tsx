@@ -14,6 +14,7 @@ import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { FriendsList } from '@/components/friends-list';
 import { useSafeAreaInsets } from '@/components/safe-area';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
+import { PageButton } from '@/components/page-shell';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { type useFriendSearch } from '@/lib/use-friend-search';
@@ -21,9 +22,12 @@ import { type useFriendSearch } from '@/lib/use-friend-search';
 export function FriendSearchModal({
   search,
   hint,
+  onContinue,
 }: {
   search: ReturnType<typeof useFriendSearch>;
   hint?: string;
+  /** Adds "Weiter" below the results, for a dialog that is one step of a longer flow. */
+  onContinue?: () => void;
 }) {
   const colors = useTheme();
   const styles = useStyles();
@@ -127,6 +131,7 @@ export function FriendSearchModal({
                 ) : null}
               </ScrollView>
               {hint ? <Text style={styles.searchStatusText}>{hint}</Text> : null}
+              {onContinue ? <PageButton label="Weiter" onPress={onContinue} style={styles.continueButton} /> : null}
             </View>
           </KeyboardAvoidingView>
         </View>
@@ -218,5 +223,6 @@ const useStyles = themedStyles((colors) => ({
     lineHeight: 16,
     paddingVertical: 8,
   },
+  continueButton: { marginTop: 4 },
   pressed: { opacity: 0.88 },
 }));
