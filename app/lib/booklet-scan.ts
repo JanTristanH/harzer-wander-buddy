@@ -432,7 +432,10 @@ export type Capture = {
   uri: string; first: string; spread: boolean; auto?: boolean; upright?: boolean; aspect?: number; corners?: Point[];
   numbered?: boolean; special?: boolean;
 };
-export type ScanPage = { source: Capture; uri: string; aspect: number; first: number; corners: Point[]; ink: boolean[] };
+// `ink` are the chosen fields: what was `found` in the photo, except for the fields `edited` by hand.
+export type ScanPage = {
+  source: Capture; uri: string; aspect: number; first: number; corners: Point[]; ink: boolean[]; found?: boolean[]; edited?: boolean[];
+};
 
 export function nextFirst(batch: Capture[]) {
   const last = batch[batch.length - 1];
@@ -448,7 +451,15 @@ const photoSides = (photo: Capture) => photo.spread && (photo.special || Number(
 // Ink in the fields of a page. What is printed behind the last number is unknown, and printed text
 // looks like a stamp there, so those fields are left to the user.
 export function pageInk(pixels: PhotoPixels, corners: Point[], first: number, special?: boolean) {
-  return detectInk(pixels, corners).map((ink, i) => ink && (!!special || first + i <= lastNumber));
+  const found = detectInk(pixels, corners);
+  return { found, ink: found.map((ink, i) => ink && (!!special || first + i <= lastNumber)), edited: undefined };
+}
+
+// The same page with another number or kind. Fields changed by hand stay as chosen, all others
+// follow what was found in the photo.
+export function movePage(page: ScanPage, source: Capture, first: number): ScanPage {
+  const found = page.found ?? page.ink;
+  return { ...page, source, first, ink: page.ink.map((ink, i) => page.edited?.[i] ? ink : found[i] && (!!source.special || first + i <= lastNumber)) };
 }
 
 // `marked` are the pass corners on the upright photo, when marked by hand.
@@ -459,7 +470,7 @@ export function scanPages(photo: Capture, pixels: PhotoPixels, uri: string, mark
   return Array.from({ length: photoSides(photo) }, (_, side) => {
     const corners = found?.[side] ?? (photo.spread ? spreadCorners(pixels, side) : defaultCorners(0, 1));
     return { source: photo, uri, aspect: pixels.width / pixels.height, first: first + side * 12, corners,
-      ink: pageInk(pixels, corners, first + side * 12, photo.special) };
+      ...pageInk(pixels, corners, first + side * 12, photo.special) };
   });
 }
 
@@ -516,8 +527,7 @@ export function updateCapture(batch: Capture[], index: number, patch: Partial<Ca
 
 // Gives a scanned page another first number. The other side of its photo and following photos
 // that were counted on from it move along, with the fields chosen so far. Pages of a photo that
-// gains or loses a side are left out, so the photo is read again, as are those of a photo that
-// becomes a page for special stamps or stops being one.
+// gains or loses a side are left out, so the photo is read again.
 export function renumberPage(batch: Capture[], pages: ScanPage[], page: ScanPage, first: number, special = false) {
   const index = batch.indexOf(page.source);
   const next = updateCapture(batch, index, { first: String(Number(page.source.first) + first - page.first), numbered: true, special });
@@ -526,9 +536,8 @@ export function renumberPage(batch: Capture[], pages: ScanPage[], page: ScanPage
     pages: pages.flatMap(item => {
       const source = next[batch.indexOf(item.source)];
       if (source === item.source) return [item];
-      if (photoSides(source) !== photoSides(item.source) || !!source.special !== !!item.source.special) return [];
-      const start = item.first + Number(source.first) - Number(item.source.first);
-      return [{ ...item, source, first: start, ink: source.special ? item.ink : item.ink.map((ink, i) => ink && start + i <= lastNumber) }];
+      if (photoSides(source) !== photoSides(item.source)) return [];
+      return [movePage(item, source, item.first + Number(source.first) - Number(item.source.first))];
     }),
   };
 }

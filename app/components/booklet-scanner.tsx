@@ -27,7 +27,7 @@ import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } f
 import { formatVisitDay, visitNoon } from '@/lib/redate-visits';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import {
-  bookletPage, bookletSpread, columns, gridLines, indexBookletStamps, nearestCorner, nextFirst,
+  bookletPage, bookletSpread, columns, gridLines, indexBookletStamps, movePage, nearestCorner, nextFirst,
   pageInk, pageProjection, pageStarts, passGrids, passSpread, renumberPage, rows,
   scanPages, selectedStamps, turnPoints, unassignedStamps, validCorners, updateCapture, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
@@ -301,7 +301,10 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   const specials = useMemo(() => (data?.stamps ?? []).filter(stamp => isSpecialStamp(stamp) && !stamp.hasVisited && !saved.includes(stamp.ID))
     .sort((a, b) => a.name.localeCompare(b.name, 'de')), [data?.stamps, saved]);
   const chosenSpecials = specials.filter(stamp => specialIds.includes(stamp.ID));
-  const unassigned = Math.max(0, unassignedStamps(pages, stamps) - chosenSpecials.length);
+  // Chosen stamps that are collected by now, e.g. after a partly failed save, keep their place in the count.
+  const placedSpecials = specialIds.filter(id => !specials.some(stamp => stamp.ID === id));
+  const foundSpecials = Math.max(0, unassignedStamps(pages, stamps) - placedSpecials.length);
+  const unassigned = Math.max(0, foundSpecials - chosenSpecials.length);
   const selected = [...regular, ...chosenSpecials];
   // Days chosen by hand, by stamp. All others get the time of saving.
   const [days, setDays] = useState<ReadonlyMap<string, Date>>(new Map());
@@ -355,6 +358,10 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   function removePhoto(i: number) {
     deleteCameraPhoto(batch[i].uri);
     setBatch(batch.filter((_, j) => i !== j));
+    if (batch.length > 1) return;
+    // Without photos the next ones may show another booklet.
+    setSpecialIds([]);
+    setDays(new Map());
   }
 
   async function rotate(i: number) {
@@ -379,7 +386,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   }
 
   // Reads the photos one after another. A photo that fails does not stop the others.
-  async function analyze(items = batch, kept = pages, target = 0) {
+  // `earlier` are the pages of each photo before it has to be read again; they keep their changes.
+  async function analyze(items = batch, kept = pages, target = 0, earlier: ScanPage[][] = []) {
     // A double tap must not start a second run beside the first.
     if (scan.current) return;
     const run: ScanRun = { batch: items, pages: [], kept, stopped: false };
@@ -392,7 +400,11 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       const number = i + 1;
       const previous = kept.filter(item => item.source === run.batch[i]);
       try {
-        const scanned = previous.length ? previous : await scanPhoto(run, i, { number, total: run.batch.length, finished: [...finished] });
+        const scanned = previous.length ? previous
+          : (await scanPhoto(run, i, { number, total: run.batch.length, finished: [...finished] })).map((item, side) => {
+            const old = earlier[i]?.[side];
+            return old ? movePage(old, item.source, item.first) : item;
+          });
         if (run.stopped) return;
         run.pages.push(...scanned);
         const { numbered } = scanned[0].source;
@@ -486,7 +498,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   function changePage(first: number, special?: boolean) {
     const next = renumberPage(batch, pages, page, first, special);
     if (next.pages.length !== pages.length) {
-      void analyze(next.batch, next.pages, index);
+      void analyze(next.batch, next.pages, index, batch.map(source => pages.filter(item => item.source === source)));
       return;
     }
     setBatch(next.batch);
@@ -501,7 +513,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     setBusy('Seite ausrichten …');
     try {
       const photo = await readPhoto(page.uri);
-      updatePage({ corners, ink: pageInk(photo.pixels, corners, page.first, page.source.special) });
+      updatePage({ corners, ...pageInk(photo.pixels, corners, page.first, page.source.special) });
       if (photo.uri.startsWith('blob:')) URL.revokeObjectURL(photo.uri);
       setPoints(null);
       setMessage('');
@@ -729,7 +741,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Text style={styles.copy}>{!page.source.numbered ? 'Die Nummern waren im Foto nicht lesbar. Wähle die passende Seite, dann geht es weiter.'
             : page.source.special ? 'Stimmt die Anzahl? Tippe auf Felder zum Ändern. Welche Sonderstempel es sind, wählst du in der Übersicht.'
               : `Stimmt alles? Tippe auf Felder zum Ändern.${page.first + 11 > 222 ? ' Felder ohne Nummer werten wir nicht aus. Tippe sie an, wenn dort ein Stempel ist.' : ''}`}</Text>
-          <PageGrid key={index} page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} onPageChange={changePage} />
+          <PageGrid key={index} page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink, edited: ink.map((value, i) => !!page.edited?.[i] || value !== page.ink[i]) })} onPageChange={changePage} />
           <View style={styles.header}>
             <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
             <Text style={[styles.hint, styles.count]}>{page.source.special
@@ -773,8 +785,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
             </View>
           </View>}
       </View>}
-      {dialog === 'specials' && <SpecialStampPicker stamps={specials} selected={chosenSpecials.map(stamp => stamp.ID)} expected={unassigned + chosenSpecials.length}
-        onCancel={() => setDialog(null)} onSave={ids => { setSpecialIds(ids); setDialog(null); }} />}
+      {dialog === 'specials' && <SpecialStampPicker stamps={specials} selected={chosenSpecials.map(stamp => stamp.ID)} expected={foundSpecials}
+        onCancel={() => setDialog(null)} onSave={ids => { setSpecialIds([...placedSpecials, ...ids]); setDialog(null); }} />}
       {dialog === 'day' && <DayDialog title="Datum ändern" day={commonDay(selected, days)}
         body={selected.length === 1 ? 'Gilt für den neuen Stempel.' : `Gilt für alle ${selected.length} neuen Stempel.`}
         onCancel={() => setDialog(null)} onSave={day => { redate(selected.map(stamp => stamp.ID), day); setDialog(null); }} />}

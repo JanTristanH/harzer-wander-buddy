@@ -1,6 +1,6 @@
 import {
   bookletSpread, bookletTurns, bookletPage, cornerBounds, cornerTurns, nearestCorner, passGrids, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, renumberPage,
-  passSpread, pageInk, scanPages, selectedStamps, turnPoints, unassignedStamps, validCorners, validPass, type Capture, type PhotoPixels,
+  movePage, passSpread, pageInk, scanPages, selectedStamps, turnPoints, unassignedStamps, validCorners, validPass, type Capture, type PhotoPixels,
 } from '@/lib/booklet-scan';
 
 // An opened booklet on a dark cloth, covering only the middle of the photo:
@@ -170,20 +170,26 @@ test('counts stamps without a place only where the photo tells', () => {
   expect(unassignedStamps(scanPages({ uri: 'photo', first: '1', spread: true }, upright, 'photo'), index)).toBe(0);
   // Behind the last number printed text could pass for a stamp, so field 12 stays open.
   const last = pageInk(upright, pages[1].corners, 217);
-  expect(last).toEqual(Array(12).fill(false));
+  expect(last.ink).toEqual(Array(12).fill(false));
+  expect(last.found[11]).toBe(true);
 });
 
-test('reads a photo again when it becomes a page for special stamps or stops being one', () => {
-  const batch: Capture[] = [{ uri: 'a', first: '13', spread: false }, { uri: 'b', first: '25', spread: false }];
-  const pages = batch.map(source => ({ source, uri: source.uri, aspect: 1, first: Number(source.first), corners: [], ink: Array(12).fill(true) }));
-  const marked = renumberPage(batch, pages, pages[0], 13, true);
-  expect(marked.batch).toMatchObject([{ first: '13', special: true, numbered: true }, { first: '13' }]);
-  expect(marked.pages.map(page => page.uri)).toEqual(['b']);
-  const back = renumberPage(marked.batch, [{ ...pages[0], source: marked.batch[0] }], { ...pages[0], source: marked.batch[0] }, 217);
+test('keeps fields changed by hand and everything found when a page changes its kind or number', () => {
+  const batch: Capture[] = [{ uri: 'a', first: '217', spread: false }, { uri: 'b', first: '25', spread: false }];
+  const found = Array.from({ length: 12 }, (_, i) => i !== 1);
+  const pages = batch.map(source => movePage({ source, uri: source.uri, aspect: 1, first: Number(source.first), corners: [], ink: found, found }, source, Number(source.first)));
+  // Nothing behind 222 counts; then the first field is switched off and field 8 on by hand.
+  expect(pages[0].ink.flatMap((ink, i) => ink ? [i] : [])).toEqual([0, 2, 3, 4, 5]);
+  const edited = { ...pages[0], ink: pages[0].ink.map((ink, i) => i === 7 || (i > 0 && ink)), edited: found.map((_, i) => i === 0 || i === 7) };
+  const marked = renumberPage(batch, [edited, pages[1]], edited, 217, true);
+  expect(marked.batch).toMatchObject([{ first: '217', special: true, numbered: true }, { first: '25' }]);
+  expect(marked.pages[0].ink.flatMap((ink, i) => ink ? [i] : [])).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  // Back on a numbered page the hidden fields follow the limit again, the changed ones stay.
+  const back = renumberPage(marked.batch, marked.pages, marked.pages[0], 217);
   expect(back.batch[0]).toMatchObject({ first: '217', special: false });
-  expect(back.pages).toEqual([]);
-  // Ink chosen on another page is not carried into fields without a number.
-  expect(renumberPage(batch, pages, pages[1], 217).pages[1].ink).toEqual([...Array(6).fill(true), ...Array(6).fill(false)]);
+  expect(back.pages[0].ink.flatMap((ink, i) => ink ? [i] : [])).toEqual([2, 3, 4, 5, 7]);
+  // A page wrongly guessed as the last one gets back all it lost.
+  expect(renumberPage(batch, pages, pages[0], 205).pages[0].ink).toEqual(found);
 });
 
 test('keeps duplicates, visited stamps and successful partial writes out of a retry', () => {

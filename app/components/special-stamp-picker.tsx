@@ -9,7 +9,7 @@ import type { Stampbox } from '@/lib/api';
 /** List to choose the special stamps of a booklet by hand, without those already collected. */
 export function SpecialStampPicker({ stamps, selected, expected, onSave, onCancel }: {
   stamps: Stampbox[]; selected: string[];
-  /** Number of stamps found in the photos without a place, 0 if unknown. */
+  /** Number of stamps found in the photos that belong to no number, 0 if none. */
   expected: number;
   onSave: (ids: string[]) => void; onCancel: () => void;
 }) {
@@ -27,7 +27,7 @@ export function SpecialStampPicker({ stamps, selected, expected, onSave, onCance
     <ScanListPage action={ids.size ? `${ids.size} Sonderstempel übernehmen` : 'Ohne Sonderstempel weiter'} closeLabel="Abbrechen"
       onAction={() => onSave([...ids])} onClose={onCancel} title="Sonderstempel">
       <View style={styles.intro}>
-        <Text style={styles.text}>{expected > 0 ? `In den Fotos ${expected === 1 ? 'ist 1 Stempel' : `sind ${expected} Stempel`} ohne Zuordnung. ` : ''}Schon gesammelte stehen nicht in der Liste.</Text>
+        <Text style={styles.text}>{expected > 0 ? `Auf deinen Fotos haben wir ${expected} Stempel ohne Nummer erkannt. ` : ''}Schon gesammelte stehen nicht in der Liste.</Text>
         <TextInput accessibilityLabel="Sonderstempel suchen" autoCorrect={false} onChangeText={setSearch} placeholder="Name suchen"
           placeholderTextColor={colors.app.textMuted} style={styles.search} value={search} />
       </View>

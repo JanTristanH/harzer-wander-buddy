@@ -400,6 +400,66 @@ test('leaves special stamps to the user, counts them on their page and saves the
   expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: 'Jungborn' }]);
 });
 
+test('keeps changed fields when a special page brings the other side of its photo', async () => {
+  mockStamps.push(...mockSpecials);
+  mockTurns = 1;
+  mockNumbers = [217];
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
+  expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Feld 8 ohne Zuordnung'));
+  await fireEvent.press(screen.getByLabelText('Andere Seite wählen'));
+  await fireEvent.press(screen.getByText('Keine Nummern: Seite mit Sonderstempeln'));
+  expect(await screen.findByText('Seite 1 von 2')).toBeTruthy();
+  expect(screen.getByLabelText('Feld 8 ohne Zuordnung').props.accessibilityState).toEqual({ checked: true });
+  expect(screen.getByText('1 Stempel auf dieser Seite')).toBeTruthy();
+});
+
+test('names only stamps really found and forgets chosen ones once all photos are gone', async () => {
+  for (let n = 3; n <= 12; n++) mockStamps.push({ ID: String(n), number: String(n), name: `Stempel ${n}` });
+  mockStamps.push(...mockSpecials);
+  await review();
+  await fireEvent.press(screen.getByText('Sonderstempel auswählen'));
+  await fireEvent.press(screen.getByText('Jungborn'));
+  await fireEvent.press(screen.getByText('1 Sonderstempel übernehmen'));
+  await fireEvent.press(screen.getByText('Sonderstempel ändern'));
+  expect(screen.queryByText(/Auf deinen Fotos haben wir/)).toBeNull();
+  await fireEvent.press(screen.getByText('Abbrechen'));
+  await fireEvent.press(screen.getByText('Zurück'));
+  await fireEvent.press(screen.getByText('Fotos'));
+  await fireEvent.press(screen.getByLabelText('Foto 1 entfernen'));
+  mockNumbers = [1];
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('Alle'));
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  expect(screen.getByText('12 mit heutigem Datum speichern')).toBeTruthy();
+});
+
+test('does not ask again for a special stamp that a partly failed save has stored', async () => {
+  mockStamps.push(...mockSpecials);
+  mockNumbers = [null];
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('Keine Nummern: Seite mit Sonderstempeln'));
+  await fireEvent.press(await screen.findByLabelText('Feld 1 ohne Zuordnung'));
+  await fireEvent.press(screen.getByLabelText('Feld 5 ohne Zuordnung'));
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  await fireEvent.press(screen.getByText('Sonderstempel auswählen'));
+  await fireEvent.press(screen.getByText('Jungborn'));
+  await fireEvent.press(screen.getByText('Aholzwarte'));
+  await fireEvent.press(screen.getByText('2 Sonderstempel übernehmen'));
+  mockCreate.mockRejectedValueOnce(new Error());
+  mockRefetch.mockResolvedValueOnce({ data: { stamps: mockStamps } })
+    .mockResolvedValueOnce({ data: { stamps: mockStamps.map(stamp => ({ ...stamp, hasVisited: stamp.ID === 'Jungborn' })) } });
+  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  expect(await screen.findByText(/^1 gespeichert, die übrigen nicht/)).toBeTruthy();
+  expect(screen.queryByText(/nicht zugeordnet/)).toBeNull();
+  expect(screen.getByText('1 mit heutigem Datum speichern')).toBeTruthy();
+});
+
 test('changes the day of some or all new stamps before saving', async () => {
   await review();
   await fireEvent.press(screen.getByText('Datum für einzelne ändern'));
