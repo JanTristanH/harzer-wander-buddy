@@ -159,6 +159,8 @@ function LaunchScreen() {
   useEffect(() => {
     void loadLaunchAnimationPreference().then(setChoiceKnown);
   }, []);
+  // Only the animation needs the picture; a late one must not restart the other ways out.
+  const awaitsPicture = choiceKnown && !skips && !pictureShown;
   const showPicture = () => {
     SplashScreen.hide();
     setPictureShown(true);
@@ -191,7 +193,7 @@ function LaunchScreen() {
       const timer = setTimeout(open, PICTURE_TIMEOUT_MS);
       return () => clearTimeout(timer);
     }
-    if (!skips && !pictureShown) {
+    if (awaitsPicture) {
       const timer = setTimeout(() => { SplashScreen.hide(); setPictureShown(true); }, PICTURE_TIMEOUT_MS);
       return () => clearTimeout(timer);
     }
@@ -220,7 +222,7 @@ function LaunchScreen() {
       clearTimeout(timer);
       animation.stop();
     };
-  }, [choiceKnown, closing, pictureShown, skips]);
+  }, [awaitsPicture, choiceKnown, closing, skips]);
 
   // Before paint, so neither picture can report before the listeners below exist.
   useLayoutEffect(() => {

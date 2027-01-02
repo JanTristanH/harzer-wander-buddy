@@ -104,12 +104,14 @@ test.each([false, true])('opens the list without the animation when it is switch
 
 test('keeps the picture without the animation while the first screen is still being built', async () => {
   mockSkips = true;
-  await start();
-  // The UI thread was blocked, so the probe ends late.
+  await start({ reportsPicture: false });
+  // The UI thread was blocked, so the probe ends late. One calm probe afterwards (16 ms each here) is not enough.
   jest.setSystemTime(Date.now() + 300);
   await act(async () => { jest.advanceTimersByTime(40); });
   expect(picture()).toBeTruthy();
-  await act(async () => { jest.advanceTimersByTime(200); });
+  // A picture that arrives only now does not start the wait again.
+  await fireEvent(picture()!, 'display');
+  await act(async () => { jest.advanceTimersByTime(10); });
   expect(picture()).toBeNull();
   expect(shrinks()).toBe(false);
 });
