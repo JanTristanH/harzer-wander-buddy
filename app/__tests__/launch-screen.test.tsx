@@ -152,8 +152,12 @@ test('explains a slow start and offers another attempt once the account could no
   mockRetryStart = null;
 });
 
-test('shows a slow start without any movement when the animation is switched off', async () => {
-  mockSkips = true;
+test.each([
+  ['the animation is switched off', true, true],
+  ['the choice cannot be read', false, false],
+])('shows a slow start without any movement when %s', async (_case, skips, known) => {
+  mockSkips = skips;
+  mockChoiceRead = Promise.resolve(known);
   mockIntro = undefined;
   mockSegments = [];
   await render(<LaunchScreenHost />);

@@ -75,9 +75,8 @@ function FadeIn({ style, children }: Pick<ViewProps, 'style' | 'children'>) {
 }
 
 /** Only shown when restoring the session takes noticeably long. */
-function StartProgress() {
+function StartProgress({ calm }: { calm: boolean }) {
   const { retryStart } = useAuth();
-  const skipsAnimation = useSkipsLaunchAnimation();
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setVisible(true), 1000);
@@ -97,7 +96,7 @@ function StartProgress() {
   }
   return (
     <>
-      {visible && skipsAnimation
+      {visible && calm
         ? <Text accessibilityLabel="Startet und stellt deine Sitzung wieder her" maxFontSizeMultiplier={1.3} style={[styles.slow, styles.calm]}>Wird geladen …</Text>
         : visible ? <ActivityIndicator accessibilityLabel="Startet und stellt deine Sitzung wieder her" color={BuddyColors.primary} style={styles.spinner} />
         : null}
@@ -349,7 +348,7 @@ function LaunchScreen() {
         ) : null}
       </Animated.View>
       <Animated.View pointerEvents={touches} style={[styles.content, { opacity }]}>
-        {loading ? <StartProgress /> : null}
+        {loading ? <StartProgress calm={skips || !choiceKnown} /> : null}
         {showGreeting ? (
           <FadeIn style={styles.greeting}>
             <Text maxFontSizeMultiplier={1.3} style={styles.greetingLead}>Willkommen beim</Text>
