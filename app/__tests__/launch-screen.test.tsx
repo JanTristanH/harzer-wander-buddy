@@ -102,6 +102,18 @@ test.each([false, true])('opens the list without the animation when it is switch
   expect(mockColdStart).toBe(false);
 });
 
+test('keeps the picture without the animation while the first screen is still being built', async () => {
+  mockSkips = true;
+  await start();
+  // The UI thread was blocked, so the probe ends late.
+  jest.setSystemTime(Date.now() + 300);
+  await act(async () => { jest.advanceTimersByTime(40); });
+  expect(picture()).toBeTruthy();
+  await act(async () => { jest.advanceTimersByTime(200); });
+  expect(picture()).toBeNull();
+  expect(shrinks()).toBe(false);
+});
+
 test.each([
   ['never answers', () => new Promise<boolean>(() => {})],
   ['fails', () => Promise.resolve(false)],

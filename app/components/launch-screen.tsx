@@ -34,8 +34,8 @@ const PICTURE_TIMEOUT_MS = 400;
 /** Building the first screen can block the UI thread; the circle would jump over the lost time. */
 const CALM_MS = 48;
 const CALM_TIMEOUT_MS = 600;
-/** Without the animation the picture only stays until the first screen is drawn. */
-const SKIP_TIMEOUT_MS = 200;
+/** Without the animation nothing hides a screen that is still being built or moved into the safe area. */
+const SKIP_CALM_ROUNDS = 2;
 
 // The transition turns this picture into the first frame of the welcome picture. Its size,
 // length and the place of the launch picture inside come from scripts/generate-buddy-transition.mjs.
@@ -191,22 +191,15 @@ function LaunchScreen() {
       const timer = setTimeout(open, PICTURE_TIMEOUT_MS);
       return () => clearTimeout(timer);
     }
-    if (skips) {
-      // Ends once the UI thread has drawn the first screen, so nothing unfinished flashes up.
-      const drawn = Animated.timing(new Animated.Value(0), { toValue: 1, duration: CALM_MS, useNativeDriver: native });
-      drawn.start(({ finished }) => { if (finished) open(); });
-      const timer = setTimeout(open, SKIP_TIMEOUT_MS);
-      return () => {
-        clearTimeout(timer);
-        drawn.stop();
-      };
-    }
-    if (!pictureShown) {
+    if (!skips && !pictureShown) {
       const timer = setTimeout(() => { SplashScreen.hide(); setPictureShown(true); }, PICTURE_TIMEOUT_MS);
       return () => clearTimeout(timer);
     }
     let animation: Animated.CompositeAnimation;
     const deadline = Date.now() + CALM_TIMEOUT_MS;
+    // Nothing covers the first screen afterwards when skipping, so it has to be calm for longer.
+    const rounds = skips ? SKIP_CALM_ROUNDS : 1;
+    let roundsLeft = rounds;
     // This invisible animation runs on the UI thread as well and only ends on time when that is free.
     const closeWhenCalm = () => {
       const started = Date.now();
@@ -214,13 +207,15 @@ function LaunchScreen() {
       animation.start(({ finished }) => {
         if (!finished) return;
         const now = Date.now();
-        if (now - started > CALM_MS * 2 && now < deadline) closeWhenCalm();
+        roundsLeft = now - started > CALM_MS * 2 ? rounds : roundsLeft - 1;
+        if (roundsLeft > 0 && now < deadline) closeWhenCalm();
+        else if (skips) open();
         else animation = close();
       });
     };
     closeWhenCalm();
     // A lost callback must not leave the picture on screen.
-    const timer = setTimeout(() => setLaunched(true), CALM_TIMEOUT_MS + CLOSE_MS + 400);
+    const timer = setTimeout(open, CALM_TIMEOUT_MS + (skips ? 0 : CLOSE_MS) + 400);
     return () => {
       clearTimeout(timer);
       animation.stop();
