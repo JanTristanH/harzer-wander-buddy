@@ -81,6 +81,15 @@ export function updateTimelineEntryTimestamp(
   return trimTimelineEntries(nextEntries, limit);
 }
 
+export function updateTimelineEntryDates(
+  entries: ProfileVisitEntry[] | undefined | null,
+  dates: readonly { id: string; visitedAt: string }[]
+) {
+  const dateById = new Map(dates.map((date) => [date.id, date.visitedAt]));
+  return sortTimelineEntries(normalizeEntries(entries).map((entry) =>
+    dateById.has(entry.id) ? { ...entry, visitedAt: dateById.get(entry.id) } : entry));
+}
+
 export function replaceTimelineEntry(
   entries: ProfileVisitEntry[] | undefined | null,
   optimisticId: string,

@@ -1,11 +1,15 @@
-import { OnImage } from '@/constants/theme';
+import { Layout, OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { IconSwap } from '@/components/ui/feedback';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused } from 'expo-router/react-navigation';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  BackHandler,
   PanResponder,
   Platform,
   Pressable,
@@ -13,19 +17,27 @@ import {
   ScrollView,
   Text,
   View,
+  useWindowDimensions,
   type ScrollViewInstance,
 } from 'react-native';
-import { SafeAreaView } from '@/components/safe-area';
+import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { BadgeButton } from '@/components/badge-ui';
 import { ProfileErrorState, ProfileLoadingState } from '@/components/profile-view';
-import { BackButton, BuddyBackdrop } from '@/components/page-shell';
-import { StampImage } from '@/components/stamp-image';
+import { BackButton, BuddyBackdrop, PageButton } from '@/components/page-shell';
+import { RedateVisitsDialog } from '@/components/redate-visits-dialog';
+import { StampingSuccessToast } from '@/components/stamping-success-toast';
+import { TimelineVisitRow } from '@/components/timeline-visit-row';
+import { HttpStatusError, updateStampingDates, type ProfileOverviewData, type ProfileVisitEntry } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
-import { buildAuthenticatedImageSource } from '@/lib/images';
+import { showMessage } from '@/lib/confirm-action';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
-import { groupTimelineEntriesByDay, trimTimelineEntries } from '@/lib/profile-timeline';
-import { useProfileOverviewQuery, useUserProfileOverviewQuery } from '@/lib/queries';
+import { useOfflineVisits } from '@/lib/offline-visits';
+import { groupTimelineEntriesByDay, trimTimelineEntries, updateTimelineEntryDates, type TimelineDayGroup } from '@/lib/profile-timeline';
+import { queryKeys, useAuthorizedRequest, useProfileOverviewQuery, useUserProfileOverviewQuery } from '@/lib/queries';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
+import { formatVisitDay, redateVisits, type RedatePlan } from '@/lib/redate-visits';
 
 type TimelineClaims = {
   sub?: string;
@@ -35,22 +47,19 @@ const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
 const FAST_SCROLLER_PREVIEW_HEIGHT = 44;
 
-function formatVisitDate(value?: string) {
-  if (!value) {
-    return 'Unbekanntes Datum';
-  }
+function toRedateVisits(visits: readonly ProfileVisitEntry[]): RedatePlan['visits'] {
+  return visits.map(({ id, visitedAt }) => ({ id, visitedAt: visitedAt || new Date().toISOString() }));
+}
 
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return 'Unbekanntes Datum';
+/** The batch is atomic, so a refusal leaves every visit unchanged. Only a lost answer leaves the outcome open. */
+function describeRedateError(error: unknown) {
+  if (error instanceof HttpStatusError && error.status === 404) {
+    return 'Ein ausgewählter Besuch wurde inzwischen gelöscht. Deshalb wurde kein Datum geändert. Bitte versuche es erneut.';
   }
-
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const yyyy = date.getFullYear();
-  const hh = String(date.getHours()).padStart(2, '0');
-  const min = String(date.getMinutes()).padStart(2, '0');
-  return `${dd}.${mm}.${yyyy} • ${hh}:${min}`;
+  if (error instanceof HttpStatusError && error.status <= 500) {
+    return 'Das hat nicht geklappt. Alle ausgewählten Besuche behalten ihr bisheriges Datum. Bitte versuche es erneut.';
+  }
+  return 'Es kam keine Bestätigung. Sobald die Verbindung wieder steht, zeigt der Verlauf, welches Datum gespeichert ist.';
 }
 
 function toDayKey(date: Date) {
@@ -110,7 +119,14 @@ export default function ProfileTimelineScreen() {
   const userIdParam = Array.isArray(params.userId) ? params.userId[0] : params.userId;
   const requestedUserId = userIdParam ? decodeURIComponent(userIdParam) : '';
   const claims = useIdTokenClaims<TimelineClaims>();
-  const { accessToken, isOffline } = useAuth();
+  const { accessToken, canPerformWrites, isOffline } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  const queryClient = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const { entries: offlineVisits, uploaded: uploadedVisits } = useOfflineVisits();
+  /** New dates the server has not confirmed yet. They cover every reload that still brings the old ones. */
+  const [unconfirmedDates, setUnconfirmedDates] = useState<RedatePlan['visits']>([]);
   const offlineUri = useOfflineStampResolver(isOffline);
   const isSelf = requestedUserId === 'self' || (Boolean(claims?.sub) && requestedUserId === claims?.sub);
   const selfProfileQuery = useProfileOverviewQuery();
@@ -125,8 +141,8 @@ export default function ProfileTimelineScreen() {
   const refetch = isSelf ? selfProfileQuery.refetch : userProfileQuery.refetch;
   const profileName = activeData?.name || 'Profil';
   const timelineEntries = useMemo(
-    () => trimTimelineEntries(activeData?.stampings ?? []),
-    [activeData?.stampings]
+    () => trimTimelineEntries(updateTimelineEntryDates(activeData?.stampings, unconfirmedDates)),
+    [activeData?.stampings, unconfirmedDates]
   );
   const groupedTimeline = useMemo(
     () => groupTimelineEntriesByDay(timelineEntries),
@@ -149,6 +165,138 @@ export default function ProfileTimelineScreen() {
   const dayOffsetMapRef = useRef<Record<string, number>>({});
   const hideFastScrollerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [isRedating, setIsRedating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [savedMessage, setSavedMessage] = useState('');
+  // False as well while another page lies on top of the history.
+  const isFocused = useIsFocused();
+  const visible = useRef(true);
+  React.useEffect(() => {
+    visible.current = isFocused;
+    return () => { visible.current = false; };
+  }, [isFocused]);
+
+  // Visits that wait for their upload are unknown to the server, just uploaded ones are missing in the loaded data.
+  const pendingIds = useMemo(
+    () => new Set([...offlineVisits, ...(uploadedVisits ?? [])].map((entry) => entry.id)),
+    [offlineVisits, uploadedVisits]
+  );
+  const selectableIds = useMemo(
+    () => timelineEntries.filter((visit) => !pendingIds.has(visit.id)).map((visit) => visit.id),
+    [pendingIds, timelineEntries]
+  );
+  // A reload can remove selected visits, so only those still shown count.
+  const selectedVisits = useMemo(
+    () => timelineEntries.filter((visit) => selectedIds.has(visit.id) && !pendingIds.has(visit.id)),
+    [pendingIds, selectedIds, timelineEntries]
+  );
+  // Follows every reload, so the open dialog never decides on outdated dates.
+  const redatePlan = useMemo<RedatePlan | null>(
+    () => isRedating && selectedVisits.length > 0
+      ? { visits: toRedateVisits(selectedVisits), unvisitedCount: 0, repeatedCount: 0 }
+      : null,
+    [isRedating, selectedVisits]
+  );
+  const allSelected = selectableIds.length > 0 && selectedVisits.length === selectableIds.length;
+
+  const startSelection = useCallback((visitId?: string) => {
+    setSaveError('');
+    setIsSelecting(true);
+    setSelectedIds(new Set(visitId ? [visitId] : []));
+    if (visitId) void triggerHaptic('selectionChange');
+    if (Platform.OS !== 'web') {
+      AccessibilityInfo.announceForAccessibility(`Auswahl gestartet. ${visitId ? '1 Besuch' : 'Kein Besuch'} ausgewählt.`);
+    }
+  }, []);
+
+  const cancelSelection = useCallback(() => {
+    setIsSelecting(false);
+    setIsRedating(false);
+    setSelectedIds(new Set());
+    setSaveError('');
+  }, []);
+
+  /** Selects all given visits, or clears them when all of them are selected already. */
+  const toggleVisits = useCallback((ids: readonly string[]) => {
+    void triggerHaptic('selectionChange');
+    setIsRedating(false);
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      const clear = ids.every((id) => current.has(id));
+      for (const id of ids) {
+        if (clear) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  }, []);
+  const toggleVisit = useCallback((visitId: string) => toggleVisits([visitId]), [toggleVisits]);
+  const openStamp = useCallback((stampId: string) => router.push(`/stamps/${stampId}` as never), [router]);
+
+  React.useEffect(() => {
+    // A page on top of the history handles "back" itself.
+    if (!isSelecting || !isFocused) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      cancelSelection();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [cancelSelection, isFocused, isSelecting]);
+
+  // Shows the new dates at once and takes them back when the server does not confirm.
+  const saveRedate = async (day: Date) => {
+    if (!redatePlan || isSaving || !canPerformWrites) return;
+    const { visits } = redatePlan;
+    const changes = redateVisits(visits, day);
+    const changedIds = new Set(changes.map((change) => change.id));
+    const previous = visits.filter((visit) => changedIds.has(visit.id));
+    const previousSelection = selectedIds;
+    const queryKey = queryKeys.profileOverview(claims?.sub);
+    const showDates = (dates: RedatePlan['visits']) =>
+      queryClient.setQueryData<ProfileOverviewData>(queryKey, (current) => {
+        if (!current) return current;
+        const stampings = updateTimelineEntryDates(current.stampings, dates);
+        return { ...current, stampings, latestVisits: stampings.slice(0, 3) };
+      });
+
+    setIsRedating(false);
+    if (changes.length === 0) return;
+    setIsSaving(true);
+    setUnconfirmedDates(changes);
+    cancelSelection();
+    setJumpHint('');
+    try {
+      // A reload that started earlier would bring the old dates back.
+      await queryClient.cancelQueries({ queryKey });
+      showDates(changes);
+      void triggerHaptic('success');
+      setSavedMessage(`${changes.length} ${changes.length === 1 ? 'Besuch' : 'Besuche'} auf den ${formatVisitDay(day)} umdatiert.`);
+      await authorizedRequest((token) => updateStampingDates(token, changes));
+      // Once more, in case a reload brought the old dates back meanwhile.
+      showDates(changes);
+    } catch (error) {
+      showDates(previous);
+      // The session ended: the app shows the login.
+      if (error instanceof Error && error.name === 'UnauthorizedError') return;
+      void triggerHaptic('error');
+      const message = describeRedateError(error);
+      setSavedMessage('');
+      setSaveError(message);
+      setIsSelecting(true);
+      setSelectedIds((current) => current.size ? current : previousSelection);
+      if (!visible.current) showMessage('Besuchsdatum ändern', message);
+      else if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+    } finally {
+      setUnconfirmedDates([]);
+      setIsSaving(false);
+    }
+    // Also after a failure: a lost answer may hide a saved change.
+    await invalidateVisitQueries(queryClient);
+  };
+
   const dateRange = useMemo(() => {
     if (groupedDayKeys.length === 0) {
       return { min: undefined, max: undefined };
@@ -170,7 +318,8 @@ export default function ProfileTimelineScreen() {
   }, [groupedDayKeys]);
 
   const maxScrollY = Math.max(0, contentHeight - viewportHeight);
-  const hasScrollableTimeline = groupedTimeline.length > 0 && maxScrollY > 0;
+  // While selecting, the date scroller would cover the checkboxes on the right.
+  const hasScrollableTimeline = !isSelecting && groupedTimeline.length > 0 && maxScrollY > 0;
   const previewRatio =
     groupedDayKeys.length > 1 ? (previewDayIndex - 1) / (groupedDayKeys.length - 1) : 0;
   const thumbHeight = FAST_SCROLLER_THUMB_HEIGHT;
@@ -427,6 +576,33 @@ export default function ProfileTimelineScreen() {
     setThumbRatioOverride(null);
   }, [clearFastScrollerHideTimeout, hasScrollableTimeline]);
 
+  const renderDayHeader = useCallback((group: TimelineDayGroup) => {
+    const count = `${group.items.length} ${group.items.length === 1 ? 'Besuch' : 'Besuche'}`;
+    const label = <Text style={styles.dayLabel}>{group.title} {'\u2022'} {count}</Text>;
+    if (!isSelecting) return <View style={styles.dayHeader}>{label}</View>;
+    const ids = group.items.filter((visit) => !pendingIds.has(visit.id)).map((visit) => visit.id);
+    const selectedCount = ids.filter((id) => selectedIds.has(id)).length;
+    const checked = selectedCount === 0 ? false : selectedCount === ids.length ? true : 'mixed';
+    return (
+      <Pressable
+        accessibilityLabel={`Ganzer Tag: ${group.title}, ${count}`}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked, disabled: ids.length === 0 }}
+        aria-checked={checked}
+        disabled={ids.length === 0}
+        onPress={() => toggleVisits(ids)}
+        style={({ pressed }) => [styles.dayHeader, pressed && styles.pressed]}
+        testID={`timeline-day-${group.dayKey}`}>
+        {label}
+        <IconSwap
+          color={colors.ink(checked ? '#2e6b4b' : '#778277')}
+          name={checked === true ? 'check-square' : checked ? 'minus-square' : 'square'}
+          size={24}
+        />
+      </Pressable>
+    );
+  }, [colors, isSelecting, pendingIds, selectedIds, styles, toggleVisits]);
+
   // Scrolling updates the date preview; keep the day rows out of those re-renders.
   const timelineDays = useMemo(
     () =>
@@ -440,44 +616,24 @@ export default function ProfileTimelineScreen() {
             }
           }}
           style={styles.daySection}>
-          <Text style={styles.dayLabel}>
-            {group.title} {'\u2022'} {group.items.length} {group.items.length === 1 ? 'Besuch' : 'Besuche'}
-          </Text>
-          {group.items.map((visit) => {
-            const disabled = !visit.stampId;
-            return (
-              <Pressable
-                key={visit.id}
-                disabled={disabled}
-                onPress={() => {
-                  if (visit.stampId) {
-                    router.push(`/stamps/${visit.stampId}` as never);
-                  }
-                }}
-                style={({ pressed }) => [styles.rowCard, pressed && !disabled && styles.pressed]}>
-                {visit.heroImageUrl ? (
-                  <StampImage
-                    cachePolicy="disk"
-                    contentFit="cover"
-                    source={buildAuthenticatedImageSource(offlineUri(visit.heroImageUrl) ?? visit.heroImageUrl, accessToken, { width: 128 })}
-                    style={styles.rowArtwork}
-                  />
-                ) : (
-                  <View style={styles.rowArtworkFallback} />
-                )}
-                <View style={styles.rowBody}>
-                  <Text style={styles.rowTitle}>
-                    {visit.stampNumber || '--'} {'\u2022'} {visit.stampName}
-                  </Text>
-                  <Text style={styles.rowSubtitle}>{formatVisitDate(visit.visitedAt)}</Text>
-                </View>
-                {!disabled ? <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} /> : null}
-              </Pressable>
-            );
-          })}
+          {renderDayHeader(group)}
+          {group.items.map((visit) => (
+            <TimelineVisitRow
+              key={visit.id}
+              accessToken={accessToken}
+              imageUrl={visit.heroImageUrl ? offlineUri(visit.heroImageUrl) ?? visit.heroImageUrl : undefined}
+              onLongPress={isSelf ? startSelection : undefined}
+              onOpen={openStamp}
+              onToggle={toggleVisit}
+              pendingSync={pendingIds.has(visit.id)}
+              selected={isSelecting && selectedIds.has(visit.id)}
+              selecting={isSelecting}
+              visit={visit}
+            />
+          ))}
         </View>
       )),
-    [accessToken, groupedTimeline, offlineUri, pendingJumpDayKey, router, scrollToDayKey, colors, styles]
+    [accessToken, groupedTimeline, isSelecting, isSelf, offlineUri, openStamp, pendingIds, pendingJumpDayKey, renderDayHeader, scrollToDayKey, selectedIds, startSelection, styles, toggleVisit]
   );
 
   if (!requestedUserId) {
@@ -505,6 +661,21 @@ export default function ProfileTimelineScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
+      <StampingSuccessToast
+        durationMs={4000}
+        message={savedMessage}
+        onHide={() => setSavedMessage('')}
+        topOffset={insets.top + 10}
+        visible={Boolean(savedMessage)}
+      />
+      {redatePlan ? (
+        <RedateVisitsDialog
+          disabled={!canPerformWrites || isSaving}
+          onCancel={() => setIsRedating(false)}
+          onSave={(day) => { void saveRedate(day); }}
+          plan={redatePlan}
+        />
+      ) : null}
       <View style={styles.timelineContainer}>
         <ScrollView
           ref={scrollRef}
@@ -555,20 +726,39 @@ export default function ProfileTimelineScreen() {
               setTopControlsHeight((current) => (Math.abs(current - nextHeight) < 0.5 ? current : nextHeight));
             }}
             style={styles.topControlsWrap}>
-            <View style={styles.headerCard}>
+            <View style={[styles.headerCard, fontScale >= 1.4 && styles.headerCardLargeText]}>
               <BackButton onPress={() => router.back()} />
               <View style={styles.headerBody}>
                 <Text style={styles.title}>Besuchsverlauf</Text>
                 <Text style={styles.subtitle}>{profileName} • Alle Besuche</Text>
               </View>
+              {isSelf && !isSelecting && selectableIds.length > 0 ? (
+                <PageButton
+                  accessibilityLabel="Besuche auswählen"
+                  label="Auswählen"
+                  onPress={() => startSelection()}
+                  style={styles.selectButton}
+                  variant="secondary"
+                />
+              ) : null}
             </View>
 
-            {isSelf ? <BadgeButton onPress={() => router.push('/profile/badges')}>
-              Alle Abzeichen entdecken
-            </BadgeButton> : null}
+            {/* Same height in both modes, so the visits stay in place when a long press starts the selection. */}
+            {isSelf && isSelecting ? (
+              <BadgeButton onPress={() => toggleVisits(selectableIds)} secondary>
+                {allSelected ? 'Alle abwählen' : 'Alle auswählen'}
+              </BadgeButton>
+            ) : isSelf ? (
+              <BadgeButton onPress={() => router.push('/profile/badges')}>
+                Alle Abzeichen entdecken
+              </BadgeButton>
+            ) : null}
             <View style={styles.jumpCard}>
               <Text style={styles.jumpTitle}>Zu einem Datum springen</Text>
               <Pressable
+                accessibilityLabel={`Zu einem Datum springen: ${formatJumpDate(selectedDate)}`}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: groupedTimeline.length === 0, expanded: showDatePicker }}
                 disabled={groupedTimeline.length === 0}
                 onPress={() => setShowDatePicker((current) => !current)}
                 style={({ pressed }) => [
@@ -627,6 +817,27 @@ export default function ProfileTimelineScreen() {
           </View>
         ) : null}
       </View>
+      {isSelecting ? (
+        <View style={styles.selectionBar} testID="timeline-selection-bar">
+          <View style={styles.selectionBarInner}>
+            <View style={styles.selectionTitleRow}>
+              <Text accessibilityLiveRegion="polite" style={styles.selectionCount}>{selectedVisits.length} ausgewählt</Text>
+              <PageButton accessibilityLabel="Auswahl abbrechen" label="Abbrechen" onPress={cancelSelection} variant="secondary" />
+            </View>
+            {saveError ? <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.selectionError}>{saveError}</Text> : null}
+            {!canPerformWrites ? (
+              <Text style={styles.selectionHint}>Das Datum lässt sich nur mit Internetverbindung ändern.</Text>
+            ) : null}
+            <PageButton
+              accessibilityLabel={`${isSaving ? 'Wird gespeichert' : 'Datum ändern'}, ${selectedVisits.length} ausgewählt`}
+              disabled={selectedVisits.length === 0 || !canPerformWrites || isSaving}
+              icon="calendar"
+              label={isSaving ? 'Wird gespeichert…' : 'Datum ändern'}
+              onPress={() => setIsRedating(true)}
+            />
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -662,8 +873,18 @@ const useStyles = themedStyles((colors) => ({
     shadowRadius: 18,
     elevation: 2,
   },
+  headerCardLargeText: {
+    flexWrap: 'wrap',
+  },
+  selectButton: {
+    minHeight: 48,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+  },
   headerBody: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 120,
     gap: 2,
   },
   title: {
@@ -737,46 +958,61 @@ const useStyles = themedStyles((colors) => ({
     shadowRadius: 18,
     elevation: 2,
   },
+  // 48 high to tap, without moving the visits below compared to the plain label.
+  dayHeader: {
+    minHeight: 48,
+    marginTop: -12,
+    marginBottom: -8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 2,
+    // In line with the checkboxes of the rows.
+    paddingRight: 10,
+  },
   dayLabel: {
+    flex: 1,
     color: colors.ink('#4d6d56'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
   },
-  rowCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  selectionBar: {
+    backgroundColor: colors.fill('#f3efe6'),
+    borderTopWidth: 1,
+    borderTopColor: colors.buddy.border,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  selectionBarInner: {
+    width: '100%',
+    maxWidth: Layout.contentWidth,
+    alignSelf: 'center',
     gap: 10,
-    backgroundColor: colors.fill('#f8f6f1'),
-    borderRadius: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
   },
-  rowArtwork: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+  selectionTitleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  rowArtworkFallback: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: colors.fill('#dde9df'),
+  selectionCount: {
+    color: colors.buddy.titleText,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '700',
   },
-  rowBody: {
-    flex: 1,
-    minWidth: 1,
-  },
-  rowTitle: {
-    color: colors.ink('#1e2a1e'),
-    fontSize: 16,
+  selectionError: {
+    color: colors.buddy.error,
+    fontSize: 13,
     lineHeight: 20,
     fontWeight: '600',
   },
-  rowSubtitle: {
-    color: colors.app.textMuted,
-    fontSize: 12,
-    lineHeight: 16,
+  selectionHint: {
+    color: colors.buddy.hint,
+    fontSize: 13,
+    lineHeight: 20,
   },
   emptyCard: {
     backgroundColor: colors.fill('#ffffff'),
