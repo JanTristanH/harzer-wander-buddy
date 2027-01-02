@@ -31,6 +31,7 @@ import { WideFill } from '@/components/wide-fill';
 import { SafeAreaView } from '@/components/safe-area';
 
 import { EmperorProfileExample } from '@/components/emperor-profile-example';
+import { VisitResetExample } from '@/components/visit-reset-example';
 import { LegalLinks } from '@/components/legal-links';
 import { AppearanceTiles } from '@/components/profile/appearance-settings';
 import { OnboardingBuddy } from '@/components/onboarding-buddy';
@@ -78,6 +79,7 @@ const STEPS = {
   avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Ein eigenes Foto sehen andere nach einer kurzen Prüfung. Du kannst auch ohne Avatar starten.' },
   location: { label: 'Standort', icon: 'map-pin', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
   booklet: { label: 'Stempelheft', icon: 'camera', title: 'Schon Stempel gesammelt?', copy: 'Übernimm die Stempel aus deinem Wanderpass einfach per Kamera.' },
+  visits: { label: 'Besuche löschen', icon: 'rotate-ccw', title: 'Falscher Stempel?', copy: 'Kein Problem: Du kannst jeden Besuch wieder löschen.' },
   friends: { label: 'Wanderbuddies', icon: 'users', title: 'Zusammen macht’s mehr Spaß.', copy: 'Finde deine Freunde, vergleicht eure Stempel und plant das nächste Abenteuer.' },
   newsletter: { label: 'Newsletter', icon: 'mail', title: 'Dürfen wir dir schreiben?', copy: 'Der Newsletter ist freiwillig. Du kannst deine Entscheidung jederzeit im Profil ändern.' },
   done: { label: 'Fertig', icon: 'award', title: 'Geschafft!', copy: 'Dein Profil ist eingerichtet.' },
@@ -86,7 +88,7 @@ const STEPS = {
 type Step = keyof typeof STEPS;
 // The padding below the wording does not have to be scrolled into view.
 const WORDING_END_TOLERANCE = 48;
-const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'friends', 'newsletter', 'done'] as const;
+const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'visits', 'friends', 'newsletter', 'done'] as const;
 
 type LoginClaims = {
   sub?: string;
@@ -862,7 +864,7 @@ export default function OnboardingScreen() {
         <KeyboardAvoidingView style={styles.flow} behavior={Platform.select({ ios: 'padding', android: 'height' })}>
           <View style={styles.navigation}>
             <BackButton disabled={busy} hidden={!showsBack} label="Vorheriger Schritt" onPress={handleBack} />
-            <Text style={styles.stepLabel}>{currentStep.label}</Text>
+            <Text maxFontSizeMultiplier={2} style={styles.stepLabel}>{currentStep.label}</Text>
             <View style={styles.navigationSpacer} />
           </View>
           <View accessibilityRole="progressbar"
@@ -1005,6 +1007,7 @@ export default function OnboardingScreen() {
               <Text style={styles.inputHint}>{canPerformWrites ? '' : 'Das Erfassen braucht eine Internetverbindung. '}Kein Problem, wenn nicht: Den Import kannst du jederzeit später im Profil oder in der Stempelliste nachholen.</Text>
             </View> : null}
             {step === 'booklet' ? <EmperorProfileExample /> : null}
+            {step === 'visits' ? <VisitResetExample /> : null}
             {isAuthenticated && isPlanStep && !includeProfile ? <View style={styles.inputCard}>
               <Text style={styles.cardTitle}>Schon Stempel gesammelt?</Text>
               <Text style={styles.cardCopy}>Übernimm sie aus deinem Wanderpass. Das geht auch später im Profil{canPerformWrites ? '' : ', sobald du wieder online bist'}.</Text>
@@ -1013,7 +1016,8 @@ export default function OnboardingScreen() {
             {profileSaveError && isProfileStep ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
             {step === 'welcome' ? <LegalLinks showAccount={false} /> : null}
           </Animated.ScrollView>
-          <View style={styles.flowDock}>
+          {/* The friend search brings its own "Weiter"; a second one must not shine through behind it. */}
+          <View style={[styles.flowDock, friendSearch.isSearchModalVisible && styles.flowDockHidden]}>
             <WideFill color={colors.fill('#f3efe6')} />
             {planningOffline && !guestPlans && !completionNeedsConnection ? <Text style={styles.footerNote}>{plannerHint}</Text> : null}
             {answersNewsletter ? (
@@ -1080,7 +1084,8 @@ export default function OnboardingScreen() {
         </KeyboardAvoidingView>
 
         {scanning && <BookletScanner onClose={() => setScanning(false)} onSaved={() => setHasImportedStamps(true)} />}
-        <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht öffnen." />
+        <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht öffnen."
+          onContinue={() => { if (busy) return; closeSearchModal(); void handleAdvance(); }} />
       </SafeAreaView>
     </LinearGradient>
   );
@@ -1093,7 +1098,7 @@ const useStyles = themedStyles((colors) => ({
   noAvatarButton: { minHeight: 52, borderWidth: 2, borderColor: colors.line('#e1e4d8'), borderRadius: 18, backgroundColor: colors.fill('#e8dfcf'), padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   flow: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   navigation: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 12 },
-  stepLabel: { color: colors.ink('#315b43'), fontWeight: '600', fontSize: 14 },
+  stepLabel: { flex: 1, textAlign: 'center', color: colors.ink('#315b43'), fontWeight: '600', fontSize: 14 },
   navigationSpacer: { width: 48 },
   progressRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 28, marginTop: 18 },
   progressSegment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.fill('#dce1d4') },
@@ -1121,6 +1126,7 @@ const useStyles = themedStyles((colors) => ({
   selectionCheck: { position: 'absolute', top: 10, right: 10, backgroundColor: colors.fill('#41664a'), width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   infoRow: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   flowDock: { flexShrink: 0, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 16, gap: 10, backgroundColor: colors.fill('#f3efe6') },
+  flowDockHidden: { opacity: 0 },
   gradient: {
     flex: 1,
   },

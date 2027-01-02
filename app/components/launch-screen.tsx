@@ -14,6 +14,7 @@ import { BuddyColors, Fonts, LaunchBackground, Themes } from '@/constants/theme'
 import { useMotionPreference } from '@/hooks/motion-preference';
 import { useAuth } from '@/lib/auth';
 import { endColdStart, isColdStart } from '@/lib/cold-start';
+import { loadLaunchAnimationPreference, useSkipsLaunchAnimation } from '@/lib/launch-animation-preference';
 import { ThemeContext } from '@/hooks/use-theme';
 
 const transition = require('@/assets/images/buddy/launch-transition.webp');
@@ -33,6 +34,8 @@ const PICTURE_TIMEOUT_MS = 400;
 /** Building the first screen can block the UI thread; the circle would jump over the lost time. */
 const CALM_MS = 48;
 const CALM_TIMEOUT_MS = 600;
+/** Without the animation nothing hides a screen that is still being built or moved into the safe area. */
+const SKIP_CALM_ROUNDS = 2;
 
 // The transition turns this picture into the first frame of the welcome picture. Its size,
 // length and the place of the launch picture inside come from scripts/generate-buddy-transition.mjs.
@@ -72,7 +75,7 @@ function FadeIn({ style, children }: Pick<ViewProps, 'style' | 'children'>) {
 }
 
 /** Only shown when restoring the session takes noticeably long. */
-function StartProgress() {
+function StartProgress({ calm }: { calm: boolean }) {
   const { retryStart } = useAuth();
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -93,8 +96,9 @@ function StartProgress() {
   }
   return (
     <>
-      {visible
-        ? <ActivityIndicator accessibilityLabel="Startet und stellt deine Sitzung wieder her" color={BuddyColors.primary} style={styles.spinner} />
+      {visible && calm
+        ? <Text accessibilityLabel="Startet und stellt deine Sitzung wieder her" maxFontSizeMultiplier={1.3} style={[styles.slow, styles.calm]}>Wird geladen …</Text>
+        : visible ? <ActivityIndicator accessibilityLabel="Startet und stellt deine Sitzung wieder her" color={BuddyColors.primary} style={styles.spinner} />
         : null}
       <SlowLoadingText maxFontSizeMultiplier={1.3} slow="Deine Verbindung ist gerade schwach. Dein Konto wird noch geladen …" style={styles.slow} />
     </>
@@ -105,7 +109,8 @@ function StartProgress() {
  * Continues the native splash above the navigator. It stays mounted while the start
  * route hands over to the onboarding, so the picture never moves or reloads. First-time
  * guests (`/onboarding?intro=1`) leave it with "Los geht’s"; for everyone else the picture
- * closes to a circle around Buddy, with the opened screen already usable below.
+ * closes to a circle around Buddy, with the opened screen already usable below, or just
+ * disappears when the animation is switched off in the settings.
  */
 function LaunchScreen() {
   const router = useRouter();
@@ -148,6 +153,14 @@ function LaunchScreen() {
   // Dissolves while shrinking, so no speck is left in the middle.
   const dissolve = circle.interpolate({ inputRange: [buddyShare * 0.2, buddyShare], outputRange: [0, 1], extrapolate: 'clamp' });
   const [pictureShown, setPictureShown] = useState(!native);
+  // Read while the session is restored, so the choice is normally known before the picture has to go.
+  const skips = useSkipsLaunchAnimation();
+  const [choiceKnown, setChoiceKnown] = useState(false);
+  useEffect(() => {
+    void loadLaunchAnimationPreference().then(setChoiceKnown);
+  }, []);
+  // Only the animation needs the picture; a late one must not restart the other ways out.
+  const awaitsPicture = choiceKnown && !skips && !pictureShown;
   const showPicture = () => {
     SplashScreen.hide();
     setPictureShown(true);
@@ -174,12 +187,21 @@ function LaunchScreen() {
   }, [circle, launched, opacity, pictureOpacity]);
   useEffect(() => {
     if (!closing) return;
-    if (!pictureShown) {
+    const open = () => { SplashScreen.hide(); setLaunched(true); };
+    if (!choiceKnown) {
+      // Rather no animation than one that was switched off.
+      const timer = setTimeout(open, PICTURE_TIMEOUT_MS);
+      return () => clearTimeout(timer);
+    }
+    if (awaitsPicture) {
       const timer = setTimeout(() => { SplashScreen.hide(); setPictureShown(true); }, PICTURE_TIMEOUT_MS);
       return () => clearTimeout(timer);
     }
     let animation: Animated.CompositeAnimation;
     const deadline = Date.now() + CALM_TIMEOUT_MS;
+    // Nothing covers the first screen afterwards when skipping, so it has to be calm for longer.
+    const rounds = skips ? SKIP_CALM_ROUNDS : 1;
+    let roundsLeft = rounds;
     // This invisible animation runs on the UI thread as well and only ends on time when that is free.
     const closeWhenCalm = () => {
       const started = Date.now();
@@ -187,18 +209,20 @@ function LaunchScreen() {
       animation.start(({ finished }) => {
         if (!finished) return;
         const now = Date.now();
-        if (now - started > CALM_MS * 2 && now < deadline) closeWhenCalm();
+        roundsLeft = now - started > CALM_MS * 2 ? rounds : roundsLeft - 1;
+        if (roundsLeft > 0 && now < deadline) closeWhenCalm();
+        else if (skips) open();
         else animation = close();
       });
     };
     closeWhenCalm();
     // A lost callback must not leave the picture on screen.
-    const timer = setTimeout(() => setLaunched(true), CALM_TIMEOUT_MS + CLOSE_MS + 400);
+    const timer = setTimeout(open, CALM_TIMEOUT_MS + (skips ? 0 : CLOSE_MS) + 400);
     return () => {
       clearTimeout(timer);
       animation.stop();
     };
-  }, [closing, pictureShown]);
+  }, [awaitsPicture, choiceKnown, closing, skips]);
 
   // Before paint, so neither picture can report before the listeners below exist.
   useLayoutEffect(() => {
@@ -321,7 +345,7 @@ function LaunchScreen() {
         ) : null}
       </Animated.View>
       <Animated.View pointerEvents={touches} style={[styles.content, { opacity }]}>
-        {loading ? <StartProgress /> : null}
+        {loading ? <StartProgress calm={skips || !choiceKnown} /> : null}
         {showGreeting ? (
           <FadeIn style={styles.greeting}>
             <Text maxFontSizeMultiplier={1.3} style={styles.greetingLead}>Willkommen beim</Text>
@@ -375,6 +399,7 @@ const styles = StyleSheet.create({
   },
   spinner: { position: 'absolute', top: '50%', marginTop: 132 },
   slow: { position: 'absolute', top: '50%', left: 28, right: 28, marginTop: 176, color: BuddyColors.body, fontSize: 15, lineHeight: 23, textAlign: 'center' },
+  calm: { marginTop: 132 },
   retryText: { marginBottom: 16, color: BuddyColors.body, fontSize: 15, lineHeight: 23, textAlign: 'center' },
   greeting: { position: 'absolute', top: '50%', left: 28, right: 28, marginTop: 120, alignItems: 'center', gap: 2 },
   greetingLead: { color: BuddyColors.body, fontSize: 15, lineHeight: 23, textAlign: 'center' },

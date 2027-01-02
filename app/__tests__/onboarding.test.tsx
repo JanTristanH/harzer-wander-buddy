@@ -1,6 +1,6 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Alert, Image, BackHandler, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { manipulateAsync } from 'expo-image-manipulator';
@@ -243,6 +243,12 @@ test('optional steps can be skipped and completion only happens at the end', asy
   await advance('Ohne Standort weiter');
   expect(screen.getByRole('header', { name: 'Schon Stempel gesammelt?' })).toBeTruthy();
   await advance('Später erfassen');
+  expect(screen.getByRole('header', { name: 'Falscher Stempel?' })).toBeTruthy();
+  expect(screen.getByText(/tippe oben im Bild auf „Besucht“/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  expect(screen.getByRole('header', { name: 'Schon Stempel gesammelt?' })).toBeTruthy();
+  await advance('Später erfassen');
+  await advance();
   expect(screen.getByRole('header', { name: 'Zusammen macht’s mehr Spaß.' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Stempelheft per Kamera erfassen' })).toBeNull();
   await advance();
@@ -261,6 +267,7 @@ test('denied location permission still allows completing onboarding', async () =
   await advance('Standort aktivieren');
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   await advance();
   await advance('Nein, danke');
   await advance('Zur Tourenplanung');
@@ -352,6 +359,7 @@ test('refreshes inactive friends and profile caches after sending an onboarding 
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   await advance('Wanderbuddies finden');
   await fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy');
   await screen.findByText('Wanderbuddy');
@@ -361,6 +369,31 @@ test('refreshes inactive friends and profile caches after sending an onboarding 
   expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['profile'], refetchType: 'all' });
 });
 
+test('continues from the open friend search without losing a request that is still being sent', async () => {
+  let finishRequest!: () => void;
+  (searchUsers as jest.Mock).mockResolvedValue([{ id: 'buddy', name: 'Wanderbuddy', visitedCount: 0, completionPercent: 0 }]);
+  (createFriendRequest as jest.Mock).mockReturnValue(new Promise<void>((resolve) => { finishRequest = resolve; }));
+  await openAvatarStep();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
+  await advance('Wanderbuddies finden');
+  await fireEvent.press(screen.getByLabelText('Suche schließen'));
+  expect(screen.queryByPlaceholderText('Name oder Nutzername suchen')).toBeNull();
+  expect(screen.getByText('Wanderbuddies finden')).toBeTruthy();
+
+  await advance('Wanderbuddies finden');
+  await fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy');
+  await fireEvent.press(await screen.findByText('Anfrage'));
+  mockQueryClient.invalidateQueries.mockClear();
+  await fireEvent.press(within(screen.getByLabelText('Freunde finden')).getByText('Weiter'));
+  expect(screen.queryByPlaceholderText('Name oder Nutzername suchen')).toBeNull();
+  expect(screen.getByText('Nein, danke')).toBeTruthy();
+
+  await act(async () => { finishRequest(); });
+  expect(createFriendRequest).toHaveBeenCalledTimes(1);
+  expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['friends', 'test-user'], refetchType: 'all' });
+});
 
 test('onboarding marks the current user as Du and prevents self requests', async () => {
   (searchUsers as jest.Mock).mockResolvedValue([{ id: 'test-user', name: 'Alex', visitedCount: 0, completionPercent: 0 }]);
@@ -368,6 +401,7 @@ test('onboarding marks the current user as Du and prevents self requests', async
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   await advance('Wanderbuddies finden');
   await fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'Alex');
   await screen.findByText('Du');
@@ -382,6 +416,7 @@ test('onboarding shows persisted requests with the shared recall action', async 
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   expect(screen.getByText('Wanderbuddy')).toBeTruthy();
   await fireEvent.press(screen.getByText('Zurückrufen'));
   const confirmation = jest.mocked(Alert.alert).mock.calls.find((call) => call[0] === 'Anfrage zurückrufen?');
@@ -395,7 +430,7 @@ function progressMax() {
 
 test('new accounts go from the sample round through the profile into the onboarding planner', async () => {
   await renderOnboarding();
-  expect(progressMax()).toBe(9);
+  expect(progressMax()).toBe(10);
   await reachPlanStep();
   expect(screen.queryByRole('radio')).toBeNull();
   await advance('Weiter zum Profil');
@@ -405,6 +440,7 @@ test('new accounts go from the sample round through the profile into the onboard
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   await advance();
   await advance('Nein, danke');
   expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
@@ -419,6 +455,7 @@ test('the planner after the friends step can be skipped, also after a failed com
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   await advance();
   await advance('Nein, danke');
   await advance('Tour überspringen');
@@ -435,15 +472,16 @@ test('the sample tour can be skipped and the profile steps still follow', async 
   await renderOnboarding();
   await advance('Beispielrunde überspringen');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-  expect(progressMax()).toBe(8);
-  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(progressMax()).toBe(9);
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  expect(progressMax()).toBe(10);
   await advance('Beispielrunde ansehen');
   await advance('Beispielrunde überspringen');
   await advance();
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   await advance();
   await advance('Nein, danke');
   expect(screen.queryByRole('button', { name: 'Tour überspringen' })).toBeNull();
@@ -562,7 +600,7 @@ test('returning accounts can still opt into profile setup from the plan step and
   await advance('Profil zuerst einrichten');
   expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: null }, 'test-user');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-  expect(progressMax()).toBe(9);
+  expect(progressMax()).toBe(10);
   await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(progressMax()).toBe(2);
 });
@@ -584,6 +622,7 @@ test('friend search closes when the session is lost', async () => {
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   await advance('Wanderbuddies finden');
   await fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy');
   expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
@@ -723,6 +762,7 @@ test('after saving its guest round a new account continues with the profile and 
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
   await advance();
+  await advance();
   await advance('Nein, danke');
   expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
   expect(screen.getByText(/deine Runde wartet in „Meine Touren“/)).toBeTruthy();
@@ -740,6 +780,7 @@ async function reachNewsletter() {
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   await advance();
   return view;
 }
@@ -805,6 +846,7 @@ test('with a saved tour only the second round is locked offline', async () => {
     await advance();
     await advance('Ohne Standort weiter');
     await advance('Später erfassen');
+    await advance();
     await advance();
     await advance('Nein, danke');
     mockOffline = true;
@@ -902,6 +944,7 @@ test('the Android back button goes one step back and leaves the finished onboard
     await advance();
     await advance('Ohne Standort weiter');
     await advance('Später erfassen');
+    await advance();
     await advance();
     await advance('Nein, danke');
     expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
