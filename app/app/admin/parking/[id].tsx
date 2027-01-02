@@ -1,5 +1,6 @@
 import { confirmAction, showMessage } from '@/lib/confirm-action';
 import { useMapScheme } from '@/hooks/use-map-scheme';
+import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { nativeMapStyleProps } from '@/lib/native-map-style';
 import Feather from '@expo/vector-icons/Feather';
@@ -786,7 +787,7 @@ const useStyles = themedStyles((colors) => ({
     fontSize: 27,
     lineHeight: 33,
     fontWeight: '700',
-    fontFamily: 'serif',
+    fontFamily: Fonts.serif,
   },
   subtitle: {
     color: colors.app.textMuted,

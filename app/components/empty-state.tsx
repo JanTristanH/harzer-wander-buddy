@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { BuddyIllustration, type BuddyPose } from '@/components/buddy-illustration';
-import { Fonts, Radii, Spacing } from '@/constants/theme';
+import { Fonts, Layout, Radii, Spacing } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 
 export function EmptyState({
@@ -29,15 +29,15 @@ export function EmptyState({
   const { ink } = useTheme();
   return (
     <View style={[styles.emptyCard, variant === 'discovery' && styles.discoveryCard, style]}>
-      <Text style={[styles.emptyTitle, variant === 'discovery' ? styles.discoveryTitle : styles.defaultFont]}>
-        {title}
-      </Text>
       {image ? (
         <BuddyIllustration
           pose={image}
           style={[styles.emptyIllustration, variant === 'discovery' && styles.discoveryIllustration]}
         />
       ) : null}
+      <Text style={[styles.emptyTitle, variant === 'discovery' ? styles.discoveryTitle : styles.defaultFont]}>
+        {title}
+      </Text>
       <Text style={[styles.emptyBody, variant === 'discovery' ? styles.discoveryBody : styles.defaultFont]}>
         {body}
       </Text>
@@ -73,11 +73,13 @@ const useStyles = themedStyles(({ app, ink }) => ({
     fontWeight: '700',
     lineHeight: 20,
     marginBottom: 6,
+    textAlign: 'center',
   },
   emptyBody: {
     color: app.textMuted,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
   },
   emptyIllustration: {
     alignSelf: 'center',
@@ -89,17 +91,19 @@ const useStyles = themedStyles(({ app, ink }) => ({
     alignItems: 'center',
     alignSelf: 'center',
     backgroundColor: app.primary,
-    borderRadius: Radii.pill,
+    borderRadius: 18,
     flexDirection: 'row',
     gap: Spacing.sm,
+    justifyContent: 'center',
     marginTop: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    minHeight: Layout.touchTarget,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
   },
   emptyCtaLabel: {
     fontFamily: Fonts.sans,
     color: ink('#f5f3ee'),
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     lineHeight: 18,
   },
@@ -114,8 +118,10 @@ const useStyles = themedStyles(({ app, ink }) => ({
   },
   discoveryTitle: {
     color: app.textSecondary,
-    fontSize: 18,
-    lineHeight: 24,
+    fontFamily: Fonts.serif,
+    fontWeight: '400',
+    fontSize: 20,
+    lineHeight: 26,
     textAlign: 'center',
     marginBottom: 0,
   },

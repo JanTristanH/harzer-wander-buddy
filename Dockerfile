@@ -38,12 +38,18 @@ ARG EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS
 ENV EXPO_PUBLIC_SUPABASE_URL=${EXPO_PUBLIC_SUPABASE_URL}
 ENV EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
 ENV EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=${EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS}
+# Empty hides the Wander-Assistent (docs/wander-assistent.md).
+ARG EXPO_PUBLIC_ASSISTANT_URL=
+ENV EXPO_PUBLIC_ASSISTANT_URL=${EXPO_PUBLIC_ASSISTANT_URL}
 COPY app ./
 RUN npx --no-install expo export --platform web --max-workers 2
 COPY backend/hwb/util/precompressRnWeb.js /tmp/precompressRnWeb.js
 RUN node /tmp/precompressRnWeb.js dist && rm /tmp/precompressRnWeb.js
 
 FROM gcr.io/distroless/nodejs22-debian12:nonroot AS runtime
+# The content policy allows the web app to call the assistant.
+ARG EXPO_PUBLIC_ASSISTANT_URL=
+ENV EXPO_PUBLIC_ASSISTANT_URL=${EXPO_PUBLIC_ASSISTANT_URL}
 # Keep `node util/deployProduction.js` and `docker exec ... node` usable.
 ENV PATH=/nodejs/bin:/usr/bin:/bin
 ENTRYPOINT []

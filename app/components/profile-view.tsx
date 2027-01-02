@@ -1,4 +1,5 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
+import { tabTitle } from '@/constants/text-styles';
 import { Layout, Radii } from '@/constants/theme';
 import { useTabEdges } from '@/hooks/use-duo-tabs';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -1226,12 +1227,7 @@ const useStyles = themedStyles((colors) => ({
     minWidth: 1,
     gap: 8,
   },
-  headerName: {
-    color: colors.ink('#1e2a1e'),
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '700',
-  },
+  headerName: tabTitle(colors),
   headerTitle: {
     flexDirection: 'row',
   },
@@ -1245,21 +1241,17 @@ const useStyles = themedStyles((colors) => ({
     justifyContent: 'center',
     alignSelf: 'flex-start',
     marginTop: 4,
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: colors.line('#2e6b4b'),
-    borderRadius: 999,
-    paddingHorizontal: 10,
+    backgroundColor: colors.buddy.secondary,
+    borderRadius: 18,
+    paddingHorizontal: 18,
     paddingVertical: 10,
   },
   editButtonLabel: {
     textAlign: 'center',
-    color: colors.ink('#2e6b4b'),
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    color: colors.buddy.onSecondary,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   statsCard: {
     backgroundColor: colors.fill('#ffffff'),

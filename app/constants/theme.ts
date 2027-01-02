@@ -15,8 +15,8 @@ export const AppColors = {
   textSecondary: '#2e3a2e',
   textMuted: '#526351',
   primaryStrong: '#24543c',
-  // Forest to warm olive: a visible hero gradient with readable light text.
-  progressGradient: ['#244e38', '#397653', '#74633e'],
+  // Forest greens: a visible hero gradient with readable light text.
+  progressGradient: ['#21473a', '#2b5f43', '#397653'],
   border: '#d7dfd3',
   warning: '#71592f',
   onPrimary: '#ffffff',
@@ -82,7 +82,7 @@ const DarkAppColors: Palette<typeof AppColors> = {
   textSecondary: '#d3dccf',
   textMuted: '#a9b7a6',
   primaryStrong: '#a8d8b4',
-  progressGradient: ['#1e4230', '#2e5f43', '#5c4f33'],
+  progressGradient: ['#1c3a2d', '#244d38', '#2e5f43'],
   border: '#3a443c',
   warning: '#dcc08a',
   onPrimary: '#12241a',
@@ -161,7 +161,7 @@ export const OnImage = '#f5f3ee';
 export const LaunchBackground = '#e8e7de';
 
 export const Spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 } as const;
-export const Radii = { small: 8, sm: 12, card: 16, discovery: 22, sheet: 24, pill: 999 } as const;
+export const Radii = { small: 8, sm: 12, card: 20, discovery: 24, sheet: 24, pill: 999 } as const;
 export const Layout = { touchTarget: 48, contentWidth: 720 } as const;
 
 // Compatibility names for migrated screens; canonical values live above.

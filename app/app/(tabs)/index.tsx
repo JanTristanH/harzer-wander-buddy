@@ -1,4 +1,5 @@
 import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
+import { filterChip, filterChipLabel, tabTitle } from '@/constants/text-styles';
 import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { AppColors, Design, OnImage } from '@/constants/theme';
@@ -2003,12 +2004,7 @@ const useStyles = themedStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: {
-    color: colors.app.text,
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-  },
+  title: tabTitle(colors),
   totalLabel: {
     color: colors.app.textMuted,
     fontSize: 12,
@@ -2138,21 +2134,15 @@ const useStyles = themedStyles((colors) => ({
   filterScroll: {
     minHeight: 52,
   },
-  filterPill: {
-    minHeight: Design.touch,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.app.surface,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  filterPill: filterChip(colors),
   filterPillActive: {
     backgroundColor: colors.app.primary,
+    borderColor: colors.app.primary,
   },
   filterDivider: { width: 1, height: 24, backgroundColor: colors.fill('rgba(46, 107, 75, 0.25)') },
   specialFilterPill: {
     backgroundColor: colors.fill('#f0e9f8'),
+    borderColor: 'transparent',
   },
   specialFilterPillActive: {
     backgroundColor: colors.fill(SPECIAL_STAMP_COLOR),
@@ -2161,12 +2151,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.ink(SPECIAL_STAMP_COLOR),
     fontWeight: '600',
   },
-  filterPillLabel: {
-    color: colors.app.text,
-    fontWeight: '600',
-    fontSize: 14,
-    lineHeight: 16,
-  },
+  filterPillLabel: filterChipLabel(colors),
   filterPillLabelActive: {
     color: colors.app.background,
   },

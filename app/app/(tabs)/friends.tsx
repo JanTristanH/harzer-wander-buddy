@@ -1,10 +1,11 @@
 import { showMessage } from '@/lib/confirm-action';
+import { filterChip, filterChipLabel, tabTitle } from '@/constants/text-styles';
 import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useScrollToTop } from 'expo-router/react-navigation';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -15,7 +16,7 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { type SharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
@@ -71,7 +72,7 @@ function FriendFilterChip({
   // The green fill follows the finger, so the active tab moves with the swipe.
   const { fill, label: text } = usePagerChipStyles(position, index, {
     active: colors.app.background,
-    inactive: colors.app.textSecondary,
+    inactive: colors.app.text,
   });
 
   return (
@@ -119,6 +120,12 @@ export default function FriendsScreen() {
   const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom, duoTabs);
 
   const activeIndex = FILTERS.indexOf(activeFilter);
+  const filterScrollRef = useRef<ScrollViewInstance>(null);
+  // Swiping can reach a filter whose chip is still outside the screen.
+  useEffect(() => {
+    if (activeIndex === 0) filterScrollRef.current?.scrollTo({ x: 0 });
+    else if (activeIndex === FILTERS.length - 1) filterScrollRef.current?.scrollToEnd();
+  }, [activeIndex]);
   const pager = useSwipePager({
     count: FILTERS.length,
     index: activeIndex,
@@ -128,6 +135,8 @@ export default function FriendsScreen() {
     },
     testID: 'friends-tab-swipe',
   });
+  // Scrolling the filters must not turn the page below them.
+  const filterGesture = Gesture.Native().blocksExternalGesture(pager.gesture);
 
   const requestsLabel = `Anfragen (${data?.incomingRequestCount ?? 0})`;
   const sentLabel = `Gesendet${data && data.outgoingRequestCount > 0 ? ` (${data.outgoingRequestCount})` : ''}`;
@@ -230,18 +239,26 @@ export default function FriendsScreen() {
           showsVerticalScrollIndicator={false}>
           <Text style={styles.title}>Freunde</Text>
 
-          <View style={styles.filterRow}>
-            {FILTERS.map((filter, index) => (
-              <FriendFilterChip
-                key={filter}
-                active={activeFilter === filter}
-                index={index}
-                label={filter === 'requests' ? requestsLabel : filter === 'sent' ? sentLabel : FILTER_LABELS[filter]}
-                onPress={() => pager.goTo(index)}
-                position={pager.position}
-              />
-            ))}
-          </View>
+          <GestureDetector gesture={filterGesture}>
+            <ScrollView
+              contentContainerStyle={styles.filterRow}
+              horizontal
+              ref={filterScrollRef}
+              showsHorizontalScrollIndicator={false}
+              style={styles.filterScroll}
+              testID="friends-filter-scroll">
+              {FILTERS.map((filter, index) => (
+                <FriendFilterChip
+                  key={filter}
+                  active={activeFilter === filter}
+                  index={index}
+                  label={filter === 'requests' ? requestsLabel : filter === 'sent' ? sentLabel : FILTER_LABELS[filter]}
+                  onPress={() => pager.goTo(index)}
+                  position={pager.position}
+                />
+              ))}
+            </ScrollView>
+          </GestureDetector>
 
           {isRefreshing ? <Text style={styles.refreshHint}>Aktualisiere Daten im Hintergrund...</Text> : null}
 
@@ -395,19 +412,14 @@ const useStyles = themedStyles((colors) => ({
     paddingTop: 20,
     paddingBottom: 160,
   },
-  title: {
-    color: colors.app.text,
-    fontFamily: Fonts.sans,
-    fontWeight: '700',
-    fontSize: 24,
-    lineHeight: 30,
-    marginBottom: 12,
-  },
+  title: { ...tabTitle(colors), marginBottom: 12 },
   filterRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 24,
+    paddingHorizontal: 20,
   },
+  // Reaches the screen edges, so chips that do not fit visibly continue there.
+  filterScroll: { flexGrow: 0, marginBottom: 24, marginHorizontal: -20 },
   pager: {
     // Pages span the full content width including its gutters and are clipped at its edges.
     marginHorizontal: -20,
@@ -418,28 +430,14 @@ const useStyles = themedStyles((colors) => ({
     paddingBottom: 24,
     paddingHorizontal: 20,
   },
-  filterChip: {
-    minHeight: Layout.touchTarget,
-    justifyContent: 'center',
-    backgroundColor: colors.app.surface,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    overflow: 'hidden',
-  },
+  filterChip: { ...filterChip(colors), overflow: 'hidden' },
   filterChipFill: {
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.app.primary,
   },
-  filterChipLabel: {
-    color: colors.app.textSecondary,
-    fontFamily: Fonts.sans,
-    fontSize: 12,
-    lineHeight: 16,
-  },
+  filterChipLabel: filterChipLabel(colors),
   filterChipLabelActive: {
     color: colors.app.background,
-    fontWeight: '700',
   },
   centered: {
     alignItems: 'center',

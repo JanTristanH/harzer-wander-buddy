@@ -1,3 +1,4 @@
+import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import React from 'react';
 import { View, Text } from 'react-native';
@@ -105,7 +106,7 @@ const useR = themedStyles((colors) => ({
   },
   name: {
     fontSize: 25,
-    fontFamily: 'serif',
+    fontFamily: Fonts.serif,
     fontWeight: '700',
     textAlign: 'center',
     color: colors.ink('#20291f'),

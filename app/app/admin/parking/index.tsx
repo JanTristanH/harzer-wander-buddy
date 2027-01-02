@@ -1,3 +1,4 @@
+import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { useRouter } from 'expo-router';
@@ -174,7 +175,7 @@ const useStyles = themedStyles((colors) => ({
     fontSize: 27,
     lineHeight: 33,
     fontWeight: '700',
-    fontFamily: 'serif',
+    fontFamily: Fonts.serif,
   },
   subtitle: {
     color: colors.app.textMuted,

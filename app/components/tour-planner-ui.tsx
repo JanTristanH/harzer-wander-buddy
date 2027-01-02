@@ -22,7 +22,7 @@ import MapView, {
 import { fullMapLatitudeDelta, useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { buildTourRouteSegments, derivePoiSequence, TOUR_ROUTE_COLORS, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
-import { OnImage } from '@/constants/theme';
+import { Fonts, OnImage } from '@/constants/theme';
 import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
@@ -596,7 +596,7 @@ export const usePlannerStyles = themedStyles((colors) => ({
   compactConnector: { marginTop: 24 },
   compactStepLabel: { fontSize: 14, fontWeight: '700', textAlign: 'center', paddingHorizontal: 24, paddingBottom: 16 },
   connector: { height: 1, flex: CONNECTOR_FLEX, marginTop: 13, marginHorizontal: -CONNECTOR_OVERLAP },
-  title: { fontSize: 26, fontWeight: '700', letterSpacing: -0.6 },
+  title: { fontFamily: Fonts.serif, fontSize: 28, lineHeight: 34 },
   body: { fontSize: 15, lineHeight: 22 },
   metrics: { fontSize: 17, lineHeight: 26 },
   map: { height: 310, backgroundColor: colors.fill('#dfe7d8'), overflow: 'hidden' },
