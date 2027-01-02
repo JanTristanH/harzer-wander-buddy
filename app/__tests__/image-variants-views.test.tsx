@@ -309,7 +309,7 @@ jest.mock('@/lib/hiking-group', () => ({
   useHikingGroup: () => MOCK_GROUP,
 }));
 jest.mock('@/lib/offline-visits', () => ({
-  useOfflineVisits: () => MOCK_OFFLINE_VISITS,
+  useOfflineVisits: () => ({ ...MOCK_OFFLINE_VISITS, entries: [] }),
 }));
 jest.mock('@/lib/offline-notes', () => ({
   useOfflineNotes: () => MOCK_OFFLINE_NOTES,
@@ -326,6 +326,7 @@ jest.mock('@/lib/queries', () => ({
     stampDetail: (id: string) => ['stamp', id],
     mapData: () => ['map'],
   },
+  useAuthorizedRequest: () => jest.fn(),
   useStampBookletsQuery: () => ({ data: undefined }),
   useStampVisitsByBookletQuery: () => ({ data: undefined }),
   useProfileOverviewQuery: () => MOCK_PROFILE_QUERY,
