@@ -781,7 +781,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
             <View style={styles.grow}>
               {page ? <Action label={editing || index + 1 === pages.length ? 'Zur Übersicht' : 'Nächste Seite'} disabled={guessed}
                 onPress={() => { if (editing || index + 1 === pages.length) finishReview(); else go(index + 1); }} /> :
-                <Action label={dated ? `${selected.length} Stempel speichern` : `${selected.length} mit heutigem Datum speichern`} disabled={!canPerformWrites || !selected.length} onPress={() => { void save(); }} />}
+                <Action label={`${selected.length} Stempel speichern`} disabled={!canPerformWrites || !selected.length} onPress={() => { void save(); }} />}
             </View>
           </View>}
       </View>}
@@ -900,7 +900,7 @@ function StampList({ items, days }: { items: Stampbox[]; days: ReadonlyMap<strin
   if (!items.length) return <Text style={styles.copy}>Keine neuen Stempel</Text>;
   return <View>
     {items.map(s => <View key={s.ID} testID={`stamp-row-${s.ID}`} style={styles.row}>
-      <Text style={styles.number}>{s.number}</Text>
+      {!isSpecialStamp(s) && <Text style={styles.number}>{s.number}</Text>}
       <View style={styles.grow}>
         <Text style={styles.copy}>{s.name}</Text>
         {days.has(s.ID) && <Text style={styles.hint}>{formatVisitDay(days.get(s.ID)!)}</Text>}

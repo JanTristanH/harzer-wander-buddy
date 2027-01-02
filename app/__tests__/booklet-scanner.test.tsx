@@ -197,7 +197,7 @@ test('corrects the page during the review and saves its stamps', async () => {
   expect(screen.getByText('2 neue Stempel im Stapel')).toBeTruthy();
   await fireEvent.press(screen.getByText('Fertig'));
   expect(await screen.findByText('Auswahl prüfen')).toBeTruthy();
-  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
   expect(await screen.findByText('2 neue Stempel wurden gespeichert.')).toBeTruthy();
 });
 
@@ -219,10 +219,10 @@ test('saves the selection in one batch and keeps it after a failed attempt', asy
   const close = await review();
   expect(screen.getByText('Stempel 1')).toBeTruthy();
   expect(screen.getByText('Stempel 2')).toBeTruthy();
-  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
   expect(await screen.findByText(/Es wurde nichts gespeichert/)).toBeTruthy();
   expect(screen.queryByText('Zur Stempelliste')).toBeNull();
-  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
   expect(await screen.findByText('2 neue Stempel wurden gespeichert.')).toBeTruthy();
   expect(screen.getByText('2 neue Stempel', { includeHiddenElements: true })).toBeTruthy();
   // The finished scan, the failed attempt and the saved stamps are felt once each.
@@ -247,7 +247,7 @@ test('closing the review exits without saving or reporting success', async () =>
 test('rejects the entire batch if a selected number has a different ID after refetch', async () => {
   mockRefetch.mockResolvedValue({ data: { stamps: [mockStamps[0], { ...mockStamps[1], ID: 'new' }] } });
   await review();
-  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
   expect(await screen.findByText(/Es wurde nichts gespeichert/)).toBeTruthy();
   expect(mockCreate).not.toHaveBeenCalled();
 });
@@ -255,7 +255,7 @@ test('rejects the entire batch if a selected number has a different ID after ref
 test('reports already collected stamps without claiming new writes', async () => {
   mockRefetch.mockResolvedValue({ data: { stamps: mockStamps.map(s => ({ ...s, hasVisited: true })) } });
   await review();
-  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
   expect(await screen.findByText('Schon gesammelt')).toBeTruthy();
   expect(mockCreate).not.toHaveBeenCalled();
 });
@@ -265,7 +265,7 @@ test('waits for confirmation and counts only newly saved stamps', async () => {
   let confirm!: () => void;
   mockCreate.mockReturnValueOnce(new Promise<void>(resolve => { confirm = resolve; }));
   await review();
-  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
   expect(await screen.findByText('1 Stempel speichern …')).toBeTruthy();
   expect(screen.queryByText('Zur Stempelliste')).toBeNull();
   await act(async () => { confirm(); });
@@ -284,7 +284,7 @@ test('reports success when the batch committed but its response was lost', async
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
   await fireEvent.press(screen.getByText('Zur Übersicht'));
-  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
   expect(await screen.findByText('2 neue Stempel wurden gespeichert.')).toBeTruthy();
   expect(screen.queryByText(/nichts gespeichert/)).toBeNull();
   expect(onSaved).toHaveBeenCalledTimes(1);
@@ -294,7 +294,7 @@ test('says the result is unknown when the server cannot be checked after a failu
   mockCreate.mockRejectedValueOnce(new Error('network'));
   mockRefetch.mockResolvedValueOnce({ data: { stamps: mockStamps } }).mockRejectedValueOnce(new Error('offline'));
   await review();
-  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
   expect(await screen.findByText(/ist unklar/)).toBeTruthy();
   expect(screen.queryByText('Zur Stempelliste')).toBeNull();
 });
@@ -369,7 +369,7 @@ test('keeps corrections on scanned pages when the crop of the pass arrives late'
 
 test('saves into the opened booklet and skips only stamps already in it', async () => {
   await review({ ID: 'second', name: 'Heft mit Mia' });
-  await fireEvent.press(screen.getByText('1 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('1 Stempel speichern'));
   expect(await screen.findByText('1 neuer Stempel wurde gespeichert.')).toBeTruthy();
   expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: '2', bookletId: 'second' }]);
   expect(screen.getByText('Zum Heft')).toBeTruthy();
@@ -395,7 +395,7 @@ test('leaves special stamps to the user, counts them on their page and saves the
   await fireEvent.press(screen.getByText('Jungborn'));
   await fireEvent.press(screen.getByText('1 Sonderstempel übernehmen'));
   expect(screen.getByText(/^1 weiterer Stempel erkannt, aber nicht zugeordnet/)).toBeTruthy();
-  await fireEvent.press(screen.getByText('1 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('1 Stempel speichern'));
   expect(await screen.findByText('1 neuer Stempel wurde gespeichert.')).toBeTruthy();
   expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: 'Jungborn' }]);
 });
@@ -434,7 +434,7 @@ test('names only stamps really found and forgets chosen ones once all photos are
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
   await fireEvent.press(screen.getByText('Zur Übersicht'));
-  expect(screen.getByText('12 mit heutigem Datum speichern')).toBeTruthy();
+  expect(screen.getByText('12 Stempel speichern')).toBeTruthy();
 });
 
 test('does not ask again for a special stamp that a partly failed save has stored', async () => {
@@ -454,10 +454,10 @@ test('does not ask again for a special stamp that a partly failed save has store
   mockCreate.mockRejectedValueOnce(new Error());
   mockRefetch.mockResolvedValueOnce({ data: { stamps: mockStamps } })
     .mockResolvedValueOnce({ data: { stamps: mockStamps.map(stamp => ({ ...stamp, hasVisited: stamp.ID === 'Jungborn' })) } });
-  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
   expect(await screen.findByText(/^1 gespeichert, die übrigen nicht/)).toBeTruthy();
   expect(screen.queryByText(/nicht zugeordnet/)).toBeNull();
-  expect(screen.getByText('1 mit heutigem Datum speichern')).toBeTruthy();
+  expect(screen.getByText('1 Stempel speichern')).toBeTruthy();
 });
 
 test('changes the day of some or all new stamps before saving', async () => {
@@ -586,7 +586,7 @@ describe('new badges', () => {
     await fireEvent.press(await screen.findByText('1 Foto auswerten'));
     await fireEvent.press(await screen.findByText('Alle'));
     await fireEvent.press(screen.getByText('Zur Übersicht'));
-    await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+    await fireEvent.press(screen.getByText('2 Stempel speichern'));
     await screen.findByText('2 neue Stempel wurden gespeichert.');
     return { close, view };
   }
