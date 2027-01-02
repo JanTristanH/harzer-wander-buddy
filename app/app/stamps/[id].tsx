@@ -1299,22 +1299,33 @@ function StampDetailContent() {
       (offlineVisits.entries.some((entry) => entry.id === visitId) && offlineVisits.quick?.mayBeSent(visitId) === false);
   }
 
-  async function deletePendingVisit(visitId: string) {
+  /** The loaded visits without the ones that are only laid on top from this device. */
+  function getLoadedDetail() {
+    return queryClient.getQueryData<StampDetailData>(queryKeys.stampDetail(claims?.sub, stampId, groupUserIds));
+  }
+
+  async function deleteVisit(visitId: string) {
+    // Also true for an upload whose answer got lost: the visit is loaded and would be sent again.
     const queued = offlineVisits.entries.find((entry) => entry.id === visitId);
+    const pending = !!queued || !!detail?.myVisits.find((visit) => visit.ID === visitId)?.pendingSync;
     if (queued && await offlineVisits.quick?.withdraw(visitId)) return;
     try {
       if (!accessToken) throw new NetworkUnavailableError(DELETE_OFFLINE_MESSAGE);
       await deleteStamping(accessToken, visitId);
     } catch (nextError) {
       // The upload had not arrived.
-      if (!(nextError instanceof HttpStatusError && nextError.status === 404)) {
-        // Not deleted: put the visit back, or the error and the screen contradict each other.
+      if (!(pending && nextError instanceof HttpStatusError && nextError.status === 404)) {
+        // Not confirmed: put the visit back, or the error and the screen contradict each other.
         if (queued) await offlineVisits.quick?.restore(queued);
-        void invalidateVisitQueries(queryClient);
+        if (pending) void invalidateVisitQueries(queryClient);
         throw nextError;
       }
     }
-    offlineVisits.quick?.deleted([visitId]);
+    if (pending) offlineVisits.quick?.deleted([visitId]);
+    else offlineVisits.clearConfirmation?.(visitId);
+    // A pending visit may have been uploaded and loaded while the question was open.
+    const loaded = getLoadedDetail();
+    if (loaded ? loaded.myVisits.some((visit) => visit.ID === visitId) : !pending) removeVisitFromCaches(visitId);
   }
 
   async function handleDeleteVisit(stampingId: string) {
@@ -1325,15 +1336,7 @@ function StampDetailContent() {
     try {
       requireOnlineForWrite(canDeleteVisit(stampingId), DELETE_OFFLINE_MESSAGE);
       setBusyVisitId(stampingId);
-      if (detail?.myVisits.find((visit) => visit.ID === stampingId)?.pendingSync) {
-        // Shown on top of the loaded data, which does not contain this visit yet.
-        await deletePendingVisit(stampingId);
-      } else {
-        if (!accessToken) return;
-        await deleteStamping(accessToken, stampingId);
-        offlineVisits.clearConfirmation?.(stampingId);
-        removeVisitFromCaches(stampingId);
-      }
+      await deleteVisit(stampingId);
       if (detail?.myVisits.every((visit) => visit.ID === stampingId)) setIsEditingVisits(false);
       await invalidateVisitQueries(queryClient);
     } catch (nextError) {
@@ -1357,14 +1360,30 @@ function StampDetailContent() {
     }
   }
 
+  /** The date, with the time if another visit has the same date. */
+  function getVisitLabel(visit: VisitStamping) {
+    const date = formatVisitDate(getVisitTimestamp(visit));
+    const isAmbiguous = detail?.myVisits.some((other) => other.ID !== visit.ID && formatVisitDate(getVisitTimestamp(other)) === date);
+    const timestamp = getVisitTimestamp(visit);
+    return isAmbiguous && timestamp
+      ? `${date}, ${new Date(timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`
+      : date;
+  }
+
+  /** Visited according to the overview, but the visits themselves are not loaded. */
+  function hasUnlistedVisits() {
+    const loaded = getLoadedDetail();
+    return !!loaded?.stamp.hasVisited && loaded.myVisits.length === 0;
+  }
+
   function confirmDeleteVisit(visit: VisitStamping) {
     const remaining = (detail?.myVisits.length ?? 1) - 1;
 
     confirmAction({
       title: 'Besuch löschen?',
       message: [
-        `Der Besuch vom ${formatVisitDate(getVisitTimestamp(visit))} wird endgültig gelöscht.`,
-        remaining === 0 ? 'Danach ist die Stelle wieder unbesucht.'
+        `Der Besuch vom ${getVisitLabel(visit)} wird endgültig gelöscht.`,
+        remaining === 0 ? (hasUnlistedVisits() ? 'Ist kein weiterer Besuch eingetragen, ist die Stelle danach wieder unbesucht.' : 'Danach ist die Stelle wieder unbesucht.')
           : `Die Stelle bleibt besucht, weil noch ${remaining === 1 ? 'ein weiterer Besuch' : `${remaining} weitere Besuche`} eingetragen ${remaining === 1 ? 'ist' : 'sind'}.`,
         'Fortschritt und Abzeichen passen sich an.',
         ...(bookletChoice.hasChoice ? ['Stempel in deinen anderen Heften bleiben erhalten.'] : []),
@@ -2369,7 +2388,7 @@ function StampDetailContent() {
                         ) : detail.myVisits.length > 0 ? (
                           <>
                             {detail.myVisits.map((visit) => {
-                              const date = formatVisitDate(getVisitTimestamp(visit));
+                              const date = getVisitLabel(visit);
                               // A visit still being saved has no lasting ID yet.
                               const deleteDisabled = !!busyVisitId || visit.ID.startsWith('optimistic-') || !canDeleteVisit(visit.ID);
                               return (
@@ -2423,7 +2442,7 @@ function StampDetailContent() {
                             <Text style={styles.visitHint}>
                               {detail.myVisits.some((visit) => !canDeleteVisit(visit.ID))
                                 ? DELETE_OFFLINE_MESSAGE
-                                : detail.myVisits.length === 1
+                                : detail.myVisits.length === 1 && !detail.myVisits[0].pendingSync
                                   ? 'Falsch gestempelt? Lösche den Besuch, dann ist die Stelle wieder unbesucht.'
                                   : 'Falsch gestempelt? Lösche den einzelnen Besuch. Sind alle Besuche gelöscht, ist die Stelle wieder unbesucht.'}
                             </Text>

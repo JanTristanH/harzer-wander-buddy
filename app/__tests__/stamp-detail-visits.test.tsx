@@ -169,3 +169,47 @@ test('a visit that could not be deleted on the server returns to the queue', asy
   expect(mockQuick.deleted).not.toHaveBeenCalled();
   expect(Alert.alert).toHaveBeenLastCalledWith('Löschen fehlgeschlagen', 'fetch failed');
 });
+
+test('a saved visit that still waits for its confirmation is not uploaded again after deleting', async () => {
+  const saved = { ...second, ID: 'queued' } as Visit;
+  mockOffline.entries = [{ id: 'queued' }];
+  mockQuick.mayBeSent.mockReturnValue(true);
+  mockQuick.withdraw.mockResolvedValue(false);
+  await open([saved]);
+  await fireEvent.press(removeButton('12. Mai 2026'));
+  await confirm();
+  expect(mockQuick.withdraw).toHaveBeenCalledWith('queued');
+  expect(mockDelete).toHaveBeenCalledWith('token', 'queued');
+  expect(cachedStamp()?.hasVisited).toBe(false);
+  expect(progress()).toBe(0);
+});
+
+test('a visit uploaded and loaded while the question is open leaves the loaded data too', async () => {
+  mockOffline.entries = [{ id: 'queued' }];
+  mockQuick.mayBeSent.mockReturnValue(true);
+  mockQuick.withdraw.mockResolvedValue(false);
+  await open([queued, first]);
+  await fireEvent.press(removeButton('12. Mai 2026'));
+  mockClient.setQueryData<StampDetailData>(['stamp'], (data) => ({ ...data!, myVisits: [{ ...second, ID: 'queued' }, first] }));
+  await confirm();
+  expect(mockClient.getQueryData<StampDetailData>(['stamp'])?.myVisits).toEqual([first]);
+});
+
+test('visits on the same day are told apart by their time', async () => {
+  const time = (hour: string) => new Date(`2026-05-12T${hour}:00:00Z`).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  await open([{ ...second, ID: 'later', visitedAt: '2026-05-12T12:00:00Z' }, second]);
+  expect(removeButton(`12. Mai 2026, ${time('12')} Uhr`)).toBeTruthy();
+  await fireEvent.press(removeButton(`12. Mai 2026, ${time('10')} Uhr`));
+  expect(question()[1]).toContain(`12. Mai 2026, ${time('10')} Uhr`);
+  await confirm();
+  expect(mockDelete).toHaveBeenCalledWith('token', 'visit-2');
+});
+
+test('does not promise an unvisited place while earlier visits are not loaded', async () => {
+  mockOffline.entries = [{ id: 'queued' }];
+  mockQuick.mayBeSent.mockReturnValue(false);
+  await open([queued], []);
+  mockClient.setQueryData<StampDetailData>(['stamp'], (data) => ({ ...data!, stamp: { ...data!.stamp, hasVisited: true } }));
+  await fireEvent.press(removeButton('12. Mai 2026'));
+  expect(question()[1]).toContain('Ist kein weiterer Besuch eingetragen, ist die Stelle danach wieder unbesucht.');
+});

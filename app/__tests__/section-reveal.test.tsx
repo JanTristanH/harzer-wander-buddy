@@ -70,3 +70,14 @@ test('a visible section stays in place and scrolling by hand ends the pulse', as
   expect(value(reveal.outline)).toBe(0);
   expect(value(reveal.scale)).toBe(1);
 });
+
+test('an earlier pulse does not end a newer one', async () => {
+  await start(300);
+  await wait(1200);
+  await act(async () => { void reveal.reveal(); });
+  // The first run would have faded out by now.
+  await wait(1500);
+  expect(value(reveal.outline)).toBe(1);
+  await wait(1500);
+  expect(value(reveal.outline)).toBe(0);
+});

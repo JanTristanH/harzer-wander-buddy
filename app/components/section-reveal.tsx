@@ -23,6 +23,7 @@ export function useSectionReveal({ scrollRef, contentRef, bottomPadding = 0 }: {
   const sectionRef = useRef<ViewInstance | null>(null);
   const scale = useRef(new Animated.Value(1)).current;
   const outline = useRef(new Animated.Value(0)).current;
+  const animation = useRef<Animated.CompositeAnimation | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Every new reveal, cancellation and unmount invalidates pending callbacks of the previous run.
   const run = useRef(0);
@@ -30,8 +31,8 @@ export function useSectionReveal({ scrollRef, contentRef, bottomPadding = 0 }: {
   const cancel = useCallback(() => {
     run.current += 1;
     clearTimeout(timer.current);
-    scale.stopAnimation();
-    outline.stopAnimation();
+    // Stops the delay as well, which belongs to neither value.
+    animation.current?.stop();
     scale.setValue(1);
     outline.setValue(0);
   }, [outline, scale]);
@@ -47,10 +48,11 @@ export function useSectionReveal({ scrollRef, contentRef, bottomPadding = 0 }: {
       toValue, duration: PULSE_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: native,
     });
     const beat = [to(scale, 1.03), to(scale, 1)];
-    Animated.parallel([
+    animation.current = Animated.parallel([
       Animated.sequence([...beat, ...beat]),
       Animated.sequence([to(outline, 1), Animated.delay(CALM_MS - 2 * PULSE_MS), to(outline, 0)]),
-    ]).start();
+    ]);
+    animation.current.start();
   }, [outline, reduced, scale]);
 
   const reveal = useCallback(async () => {
