@@ -167,7 +167,7 @@ export default function ProfileTimelineScreen() {
 
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [redatePlan, setRedatePlan] = useState<RedatePlan | null>(null);
+  const [isRedating, setIsRedating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
@@ -193,6 +193,13 @@ export default function ProfileTimelineScreen() {
     () => timelineEntries.filter((visit) => selectedIds.has(visit.id) && !pendingIds.has(visit.id)),
     [pendingIds, selectedIds, timelineEntries]
   );
+  // Follows every reload, so the open dialog never decides on outdated dates.
+  const redatePlan = useMemo<RedatePlan | null>(
+    () => isRedating && selectedVisits.length > 0
+      ? { visits: toRedateVisits(selectedVisits), unvisitedCount: 0, repeatedCount: 0 }
+      : null,
+    [isRedating, selectedVisits]
+  );
   const allSelected = selectableIds.length > 0 && selectedVisits.length === selectableIds.length;
 
   const startSelection = useCallback((visitId?: string) => {
@@ -207,6 +214,7 @@ export default function ProfileTimelineScreen() {
 
   const cancelSelection = useCallback(() => {
     setIsSelecting(false);
+    setIsRedating(false);
     setSelectedIds(new Set());
     setSaveError('');
   }, []);
@@ -214,6 +222,7 @@ export default function ProfileTimelineScreen() {
   /** Selects all given visits, or clears them when all of them are selected already. */
   const toggleVisits = useCallback((ids: readonly string[]) => {
     void triggerHaptic('selectionChange');
+    setIsRedating(false);
     setSelectedIds((current) => {
       const next = new Set(current);
       const clear = ids.every((id) => current.has(id));
@@ -228,19 +237,19 @@ export default function ProfileTimelineScreen() {
   const openStamp = useCallback((stampId: string) => router.push(`/stamps/${stampId}` as never), [router]);
 
   React.useEffect(() => {
-    if (!isSelecting) return;
+    // A page on top of the history handles "back" itself.
+    if (!isSelecting || !isFocused) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       cancelSelection();
       return true;
     });
     return () => subscription.remove();
-  }, [cancelSelection, isSelecting]);
+  }, [cancelSelection, isFocused, isSelecting]);
 
   // Shows the new dates at once and takes them back when the server does not confirm.
   const saveRedate = async (day: Date) => {
     if (!redatePlan || isSaving || !canPerformWrites) return;
-    // A reload may have changed or removed visits since the dialog opened.
-    const visits = toRedateVisits(selectedVisits);
+    const { visits } = redatePlan;
     const changes = redateVisits(visits, day);
     const changedIds = new Set(changes.map((change) => change.id));
     const previous = visits.filter((visit) => changedIds.has(visit.id));
@@ -253,7 +262,7 @@ export default function ProfileTimelineScreen() {
         return { ...current, stampings, latestVisits: stampings.slice(0, 3) };
       });
 
-    setRedatePlan(null);
+    setIsRedating(false);
     if (changes.length === 0) return;
     setIsSaving(true);
     setUnconfirmedDates(changes);
@@ -662,7 +671,7 @@ export default function ProfileTimelineScreen() {
       {redatePlan ? (
         <RedateVisitsDialog
           disabled={!canPerformWrites || isSaving}
-          onCancel={() => setRedatePlan(null)}
+          onCancel={() => setIsRedating(false)}
           onSave={(day) => { void saveRedate(day); }}
           plan={redatePlan}
         />
@@ -824,7 +833,7 @@ export default function ProfileTimelineScreen() {
               disabled={selectedVisits.length === 0 || !canPerformWrites || isSaving}
               icon="calendar"
               label={isSaving ? 'Wird gespeichert…' : 'Datum ändern'}
-              onPress={() => setRedatePlan({ visits: toRedateVisits(selectedVisits), unvisitedCount: 0, repeatedCount: 0 })}
+              onPress={() => setIsRedating(true)}
             />
           </View>
         </View>

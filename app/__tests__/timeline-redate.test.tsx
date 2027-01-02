@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
+import { BackHandler } from 'react-native';
 
 import ProfileTimelineScreen from '@/app/profile/timeline/[userId]';
 import { HttpStatusError, type ProfileVisitEntry } from '@/lib/api';
@@ -157,15 +158,50 @@ it('uses the times loaded while the dialog was open', async () => {
   expect(mockUpdateDates).toHaveBeenCalledWith('token', [{ id: 'late', visitedAt: new Date(2024, 4, 3, 7, 30).toISOString() }]);
 });
 
+it('allows a day the visit only left while the dialog was open', async () => {
+  mockUpdateDates.mockResolvedValue(undefined);
+  mockServer = [visit('late', new Date(2024, 4, 3, 9).toISOString())];
+  await open();
+  await fireEvent(row('late'), 'longPress');
+  await fireEvent.press(screen.getByText('Datum ändern'));
+  await fireEvent.press(screen.getByText('3. Mai wählen'));
+  await fireEvent.press(screen.getByText('Übernehmen'));
+  expect(mockUpdateDates).not.toHaveBeenCalled();
+  mockServer = [visit('late', local(11, 9))];
+  await act(async () => { await client.refetchQueries(); });
+  await flush();
+  expect(screen.getByText('Bisher: 11. Juni 2025')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Übernehmen'));
+  await flush();
+  expect(mockUpdateDates).toHaveBeenCalledWith('token', [{ id: 'late', visitedAt: new Date(2024, 4, 3, 9).toISOString() }]);
+});
+
+it('closes the dialog for good when the selected visit disappears', async () => {
+  await open();
+  await fireEvent(row('late'), 'longPress');
+  await fireEvent.press(screen.getByText('Datum ändern'));
+  mockServer = mockServer.slice(1);
+  await act(async () => { await client.refetchQueries(); });
+  await flush();
+  expect(screen.queryByText('Übernehmen')).toBeNull();
+  await fireEvent.press(row('early'));
+  expect(screen.getByText('1 ausgewählt')).toBeTruthy();
+  expect(screen.queryByText('Übernehmen')).toBeNull();
+});
+
 it('reports a failure on top of the page that covers the history', async () => {
   let refuse!: (error: Error) => void;
   mockUpdateDates.mockReturnValue(new Promise<void>((_, reject) => { refuse = reject; }));
   const view = await open();
   await moveFirstDay();
   mockFocused = false;
+  const onBack = jest.spyOn(BackHandler, 'addEventListener');
   await view.rerender(<QueryClientProvider client={client}><ProfileTimelineScreen /></QueryClientProvider>);
   await act(async () => { refuse(new HttpStatusError(500, '')); });
   expect(mockMessage).toHaveBeenCalledWith('Besuchsdatum ändern', expect.stringContaining('bisheriges Datum'));
+  // "Back" belongs to the covering page, not to the selection below it.
+  expect(onBack).not.toHaveBeenCalled();
+  onBack.mockRestore();
 });
 
 it('starts with a long press, has one main action and leaves out visits waiting for their upload', async () => {
