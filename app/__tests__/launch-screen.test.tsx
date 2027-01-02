@@ -16,7 +16,7 @@ jest.mock('@/lib/cold-start', () => ({
   endColdStart: () => { mockColdStart = false; },
 }));
 let mockSkips = false;
-let mockChoiceRead: Promise<void>;
+let mockChoiceRead: Promise<boolean>;
 jest.mock('@/lib/launch-animation-preference', () => ({
   useSkipsLaunchAnimation: () => mockSkips,
   loadLaunchAnimationPreference: () => mockChoiceRead,
@@ -37,7 +37,7 @@ beforeEach(() => {
   mockSegments = ['onboarding'];
   mockColdStart = true;
   mockSkips = false;
-  mockChoiceRead = Promise.resolve();
+  mockChoiceRead = Promise.resolve(true);
   mockSetParams.mockReset().mockImplementation(() => { mockIntro = undefined; });
 });
 afterEach(() => jest.useRealTimers());
@@ -102,8 +102,11 @@ test.each([false, true])('opens the list without the animation when it is switch
   expect(mockColdStart).toBe(false);
 });
 
-test('never starts the animation while the choice is unknown, even if it cannot be read', async () => {
-  mockChoiceRead = new Promise(() => {});
+test.each([
+  ['never answers', () => new Promise<boolean>(() => {})],
+  ['fails', () => Promise.resolve(false)],
+])('opens without the animation when the storage %s', async (_case, read) => {
+  mockChoiceRead = read();
   await start();
   for (let waited = 0; waited < 380; waited += 20) {
     await act(async () => { jest.advanceTimersByTime(20); });
@@ -147,4 +150,14 @@ test('explains a slow start and offers another attempt once the account could no
   await fireEvent.press(screen.getByText('Erneut versuchen'));
   expect(mockRetryStart).toHaveBeenCalledTimes(1);
   mockRetryStart = null;
+});
+
+test('shows a slow start without any movement when the animation is switched off', async () => {
+  mockSkips = true;
+  mockIntro = undefined;
+  mockSegments = [];
+  await render(<LaunchScreenHost />);
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  expect(screen.getByText('Wird geladen …')).toBeTruthy();
+  expect(JSON.stringify(screen.toJSON())).not.toContain('ActivityIndicator');
 });

@@ -77,6 +77,7 @@ function FadeIn({ style, children }: Pick<ViewProps, 'style' | 'children'>) {
 /** Only shown when restoring the session takes noticeably long. */
 function StartProgress() {
   const { retryStart } = useAuth();
+  const skipsAnimation = useSkipsLaunchAnimation();
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setVisible(true), 1000);
@@ -96,8 +97,9 @@ function StartProgress() {
   }
   return (
     <>
-      {visible
-        ? <ActivityIndicator accessibilityLabel="Startet und stellt deine Sitzung wieder her" color={BuddyColors.primary} style={styles.spinner} />
+      {visible && skipsAnimation
+        ? <Text accessibilityLabel="Startet und stellt deine Sitzung wieder her" maxFontSizeMultiplier={1.3} style={[styles.slow, styles.calm]}>Wird geladen …</Text>
+        : visible ? <ActivityIndicator accessibilityLabel="Startet und stellt deine Sitzung wieder her" color={BuddyColors.primary} style={styles.spinner} />
         : null}
       <SlowLoadingText maxFontSizeMultiplier={1.3} slow="Deine Verbindung ist gerade schwach. Dein Konto wird noch geladen …" style={styles.slow} />
     </>
@@ -156,7 +158,7 @@ function LaunchScreen() {
   const skips = useSkipsLaunchAnimation();
   const [choiceKnown, setChoiceKnown] = useState(false);
   useEffect(() => {
-    void loadLaunchAnimationPreference().then(() => setChoiceKnown(true));
+    void loadLaunchAnimationPreference().then(setChoiceKnown);
   }, []);
   const showPicture = () => {
     SplashScreen.hide();
@@ -401,6 +403,7 @@ const styles = StyleSheet.create({
   },
   spinner: { position: 'absolute', top: '50%', marginTop: 132 },
   slow: { position: 'absolute', top: '50%', left: 28, right: 28, marginTop: 176, color: BuddyColors.body, fontSize: 15, lineHeight: 23, textAlign: 'center' },
+  calm: { marginTop: 132 },
   retryText: { marginBottom: 16, color: BuddyColors.body, fontSize: 15, lineHeight: 23, textAlign: 'center' },
   greeting: { position: 'absolute', top: '50%', left: 28, right: 28, marginTop: 120, alignItems: 'center', gap: 2 },
   greetingLead: { color: BuddyColors.body, fontSize: 15, lineHeight: 23, textAlign: 'center' },
