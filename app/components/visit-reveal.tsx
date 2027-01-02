@@ -24,14 +24,14 @@ type Rect = { x: number; y: number; width: number; height: number };
 type Measurable = Pick<ViewInstance, 'measureInWindow'>;
 type Flight = { fromX: number; fromY: number; toX: number; toY: number };
 
-function measure(view: Measurable | null) {
+export function measure(view: unknown) {
   return new Promise<Rect | null>((resolve) => {
     if (!view) return resolve(null);
-    view.measureInWindow((x, y, width, height) => resolve(width && height ? { x, y, width, height } : null));
+    (view as Measurable).measureInWindow((x, y, width, height) => resolve(width && height ? { x, y, width, height } : null));
   });
 }
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+export const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /** Where to scroll so that the row is clear of messages and the lower edge. */
 export function getRevealOffset({ row, content, viewport, bottomPadding }: {
@@ -118,7 +118,7 @@ export function useVisitReveal({ visitIds, bottomPadding = 0 }: { visitIds: read
     }
     const [layer, button, content, viewport] = await Promise.all([
       measure(layerRef.current), measure(buttonRef.current), measure(contentRef.current),
-      measure(scrollRef.current as unknown as Measurable | null),
+      measure(scrollRef.current),
     ]);
     if (!isCurrent()) return;
     if (!row || !layer || !button || !content || !viewport) return showHighlight();

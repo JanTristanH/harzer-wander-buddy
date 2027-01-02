@@ -112,9 +112,11 @@ Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktion
 | 2 · Name | Weiter | — |
 | 3 · Avatar | Weiter | Eigenes Foto hochladen · sekundär |
 | 4 · Standort | Ohne Standort weiter / Weiter | Standort aktivieren / erneut anfragen · sekundär |
-| 5 · Wanderbuddies | Weiter | Wanderbuddies finden · sekundär |
-| 6 · Newsletter | keine, siehe Ausnahme oben | Ja, zustimmen / Nein, danke · beide sekundär |
-| 7 · Geschafft | Zu deinen Touren / Zur Tourenplanung / Zu den Stempelstellen | Weitere Runde planen / Tour überspringen / Runde planen · sekundär |
+| 5 · Stempelheft | Später erfassen / Weiter | Stempelheft per Kamera erfassen · sekundär |
+| 6 · Besuche löschen | Weiter | — |
+| 7 · Wanderbuddies | Weiter | Wanderbuddies finden · sekundär |
+| 8 · Newsletter | keine, siehe Ausnahme oben | Ja, zustimmen / Nein, danke · beide sekundär |
+| 9 · Geschafft | Zu deinen Touren / Zur Tourenplanung / Zu den Stempelstellen | Weitere Runde planen / Tour überspringen / Runde planen · sekundär |
 
 Vor der Anmeldung ist „Anmelden“ die aktive Primäraktion; „Los geht’s“ ist gesperrt. Nach der Anmeldung entfällt die Anmeldekarte.
 
@@ -224,6 +226,7 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 - Die Kopfkarten der Startseite sind ein echter Stapel (`HeroCarousel`): Die vordere Karte folgt dem Finger nach links oder rechts, die nächste liegt mit ihrem Inhalt dahinter und rückt dabei von 92 % auf volle Größe vor. Losgelassen fliegt die Karte weiter und legt sich nach hinten, ein abgebrochener Wisch federt zurück. Bei reduzierter Bewegung wechseln die Karten ohne Flug.
 - Bestätigte Zustände pulsieren einmal auf 112 % (`ConfirmPulse`, 300 ms), etwa „Besucht“ oder eine wachsende Gruppe. Beim Laden, beim Zurücknehmen und bei reduzierter Bewegung bleibt der Puls aus.
 - Nach dem Stempeln in der Detailansicht öffnet sich „Meine Besuche“. Sobald der Stempel abhebt, fliegt ein Häkchen in 700 ms vom Knopf zum neuen Besuch, dessen Zeile danach rund 2 Sekunden hervorgehoben ist (`useVisitReveal`). Liegt sie außerhalb des Bildes oder unter der Erfolgskarte, scrollt die Ansicht mit; eigenes Scrollen hat Vorrang. Bei reduzierter Bewegung entfällt der Flug, die Zeile steht sofort im Bild und ist hervorgehoben.
+- Der Status „Besucht“ im Bild der Detailansicht ist ein Knopf mit Pfeil. Er öffnet „Meine Besuche“, scrollt den Block bei Bedarf ins Bild und lässt ihn zweimal auf 103 % pulsieren, mit grüner Kontur für rund 2 Sekunden (`useSectionReveal`). Bei reduzierter Bewegung steht der Block sofort im Bild und zeigt nur die Kontur. „Unbesucht“ bleibt ein reiner Status.
 - Wechselt ein Icon seinen Zustand, blendet `IconSwap` in 180 ms über. Im Web kommt eine leichte Unschärfe dazu; React Native kann Ansichten auf iOS nicht weichzeichnen, dort bleibt es bei Deckkraft und Größe.
 - Mehr Inhalt erscheint in derselben Fläche statt in einer neuen: `Expandable` für Abschnitte, `ResizeTransition` für Karten wie die Kartenauswahl (220 ms). Der Inhalt wird dabei maskiert.
 - Wischzeilen geben am Ende mit wachsendem Widerstand nach. Solange eine Zeile ihre Aktionen zeigt, treten die anderen auf 60 % Deckkraft zurück.

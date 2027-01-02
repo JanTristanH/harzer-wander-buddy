@@ -443,7 +443,7 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
 
 test('StampDetailScreen reserves space for previous visits while showing placeholder data', async () => {
   const loaded = await renderWithSafeArea(<StampDetailScreen />);
-  expect(loaded.queryByText('Meine bisherigen Besuche', { includeHiddenElements: true })).toBeNull();
+  expect(loaded.getByText('Deine Besuche konnten nicht geladen werden.', { includeHiddenElements: true })).toBeTruthy();
   await loaded.unmount();
 
   Object.assign(MOCK_STAMP_QUERY, { isFetching: true, isPlaceholderData: true });
@@ -451,9 +451,9 @@ test('StampDetailScreen reserves space for previous visits while showing placeho
     const placeholder = await renderWithSafeArea(<StampDetailScreen />);
     await fireEvent.press(placeholder.getByRole('tab', { name: 'Meine Besuche' }));
     expect(placeholder.getByText('Meine bisherigen Besuche')).toBeTruthy();
-    // Hidden sample text sizes the skeletons like the real "Bearbeiten" pill and visit date.
-    expect(placeholder.getByText('Bearbeiten', { includeHiddenElements: true })).toBeTruthy();
-    expect(placeholder.queryByText('Bearbeiten')).toBeNull();
+    // Hidden sample text sizes the skeletons like the real "Datum ändern" pill and visit date.
+    expect(placeholder.getByText('Datum ändern', { includeHiddenElements: true })).toBeTruthy();
+    expect(placeholder.queryByText('Datum ändern')).toBeNull();
     // Without a visit count from the list data, reserve one row.
     expect(placeholder.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(1);
     await placeholder.unmount();
@@ -499,7 +499,7 @@ test('StampDetailScreen keeps an unsaved note draft and visit editing when switc
   try {
     const tree = await renderWithSafeArea(<StampDetailScreen />);
     await fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
-    await fireEvent.press(tree.getByText('Bearbeiten'));
+    await fireEvent.press(tree.getByText('Datum ändern'));
     await fireEvent.changeText(tree.getByPlaceholderText(/Deine persönliche Notiz/), 'Schöner Ausblick');
 
     await fireEvent.press(tree.getByRole('tab', { name: 'Übersicht' }));
