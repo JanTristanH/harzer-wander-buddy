@@ -682,7 +682,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
         </View> : collecting ? <>
           {!batch.length && <View style={styles.summary}>
             <Text style={styles.label}>Sonderstempel trägst du selbst ein</Text>
-            <Text style={styles.copy}>Automatisch erkennen wir nur die Stempel 1 bis 222. Welcher Sonderstempel im Heft ist, können wir auf dem Foto nicht erkennen. Du wählst sie vor dem Speichern aus einer Liste.</Text>
+            <Text style={styles.copy}>Wir erkennen nur die Stempel 1 bis 222. Sonderstempel zählen wir, wenn du ihre Seite mitfotografierst. Welche es sind, wählst du vor dem Speichern aus einer Liste.</Text>
           </View>}
           <Text style={styles.copy}>Fotografiere nacheinander einzelne Seiten im Hochformat oder Doppelseiten im Querformat. Fülle das Bild möglichst gerade aus.</Text>
           <Action label={batch.length ? 'Weitere Fotos aufnehmen' : 'Fotos aufnehmen'} secondary={batch.length > 0}
@@ -748,14 +748,14 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           {(specials.length > 0 || unassigned > 0) && <View style={styles.summary}>
             <Text style={styles.label}>Sonderstempel</Text>
             <Text style={styles.copy}>{unassigned > 0
-              ? `${unassigned === 1 ? '1 weiterer Stempel' : `${unassigned} weitere Stempel`} erkannt, aber nicht zugeordnet.${specials.length ? ' Wähle aus, welche es sind.' : ' In der App fehlt gerade ein passender Sonderstempel.'}`
+              ? `${unassigned === 1 ? '1 weiterer Stempel' : `${unassigned} weitere Stempel`} erkannt, aber nicht zugeordnet.${specials.length ? ` Wähle aus, ${unassigned === 1 ? 'welcher es ist' : 'welche es sind'}.` : ' In der App fehlt gerade ein passender Sonderstempel.'}`
               : chosenSpecials.length ? 'Von dir ausgewählt:' : 'Hast du auch Sonderstempel im Heft? Wir erkennen sie nicht automatisch, du kannst sie hier auswählen.'}</Text>
             {chosenSpecials.length > 0 && <StampList items={chosenSpecials} days={days} />}
             {specials.length > 0 && <Action label={chosenSpecials.length ? 'Sonderstempel ändern' : 'Sonderstempel auswählen'} secondary onPress={() => setDialog('specials')} />}
           </View>}
           {pages.map((item, i) => <Pressable key={i} accessibilityRole="button" onPress={() => { go(i); setEditing(true); }} style={styles.summary}>
             <Text style={styles.label}>Seite {i + 1} · {pageName(item)}</Text>
-            {item.source.special ? <Text style={styles.copy}>{unassignedStamps([item], stamps)} Stempel ohne Zuordnung</Text>
+            {item.source.special ? <Text style={styles.copy}>{unassignedStamps([item], stamps) || 'Kein'} Stempel erkannt</Text>
               : <StampList items={selectedStamps([item], stamps, saved)} days={days} />}
             <Text style={styles.link}>Auswahl ändern</Text>
           </Pressable>)}
