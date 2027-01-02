@@ -47,7 +47,8 @@ export function FriendSearchModal({
   return (
     <Modal
       accessibilityLabel="Freunde finden"
-      animationType="fade"
+      // On the web the fading dialog would take the focus away from the heading of the next step.
+      animationType={onContinue && Platform.OS === 'web' ? 'none' : 'fade'}
       onShow={handleSearchModalShow}
       transparent
       visible={isSearchModalVisible}
@@ -129,8 +130,9 @@ export function FriendSearchModal({
                 {!isSearchLoading && !searchError && searchResults.length > 0 ? (
                   <FriendsList items={searchListItems} />
                 ) : null}
+                {/* Scrolls along, so the button stays reachable above the keyboard with large text. */}
+                {hint ? <Text style={styles.searchStatusText}>{hint}</Text> : null}
               </ScrollView>
-              {hint ? <Text style={styles.searchStatusText}>{hint}</Text> : null}
               {onContinue ? <PageButton label="Weiter" onPress={onContinue} style={styles.continueButton} /> : null}
             </View>
           </KeyboardAvoidingView>
@@ -223,6 +225,6 @@ const useStyles = themedStyles((colors) => ({
     lineHeight: 16,
     paddingVertical: 8,
   },
-  continueButton: { marginTop: 4 },
+  continueButton: { marginTop: 12 },
   pressed: { opacity: 0.88 },
 }));
