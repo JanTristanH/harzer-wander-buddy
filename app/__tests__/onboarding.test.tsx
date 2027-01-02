@@ -1,6 +1,6 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Alert, Image, BackHandler, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { manipulateAsync } from 'expo-image-manipulator';
@@ -361,6 +361,31 @@ test('refreshes inactive friends and profile caches after sending an onboarding 
   expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['profile'], refetchType: 'all' });
 });
 
+test('continues from the open friend search without losing a request that is still being sent', async () => {
+  let finishRequest!: () => void;
+  (searchUsers as jest.Mock).mockResolvedValue([{ id: 'buddy', name: 'Wanderbuddy', visitedCount: 0, completionPercent: 0 }]);
+  (createFriendRequest as jest.Mock).mockReturnValue(new Promise<void>((resolve) => { finishRequest = resolve; }));
+  await openAvatarStep();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
+  await advance('Wanderbuddies finden');
+  await fireEvent.press(screen.getByLabelText('Suche schließen'));
+  expect(screen.queryByPlaceholderText('Name oder Nutzername suchen')).toBeNull();
+  expect(screen.getByText('Wanderbuddies finden')).toBeTruthy();
+
+  await advance('Wanderbuddies finden');
+  await fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy');
+  await fireEvent.press(await screen.findByText('Anfrage'));
+  mockQueryClient.invalidateQueries.mockClear();
+  await fireEvent.press(within(screen.getByLabelText('Freunde finden')).getByText('Weiter'));
+  expect(screen.queryByPlaceholderText('Name oder Nutzername suchen')).toBeNull();
+  expect(screen.getByText('Nein, danke')).toBeTruthy();
+
+  await act(async () => { finishRequest(); });
+  expect(createFriendRequest).toHaveBeenCalledTimes(1);
+  expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['friends', 'test-user'], refetchType: 'all' });
+});
 
 test('onboarding marks the current user as Du and prevents self requests', async () => {
   (searchUsers as jest.Mock).mockResolvedValue([{ id: 'test-user', name: 'Alex', visitedCount: 0, completionPercent: 0 }]);

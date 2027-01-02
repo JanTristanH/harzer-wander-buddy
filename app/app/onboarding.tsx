@@ -1013,7 +1013,8 @@ export default function OnboardingScreen() {
             {profileSaveError && isProfileStep ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
             {step === 'welcome' ? <LegalLinks showAccount={false} /> : null}
           </Animated.ScrollView>
-          <View style={styles.flowDock}>
+          {/* The friend search brings its own "Weiter"; a second one must not shine through behind it. */}
+          <View style={[styles.flowDock, friendSearch.isSearchModalVisible && styles.flowDockHidden]}>
             <WideFill color={colors.fill('#f3efe6')} />
             {planningOffline && !guestPlans && !completionNeedsConnection ? <Text style={styles.footerNote}>{plannerHint}</Text> : null}
             {answersNewsletter ? (
@@ -1080,7 +1081,8 @@ export default function OnboardingScreen() {
         </KeyboardAvoidingView>
 
         {scanning && <BookletScanner onClose={() => setScanning(false)} onSaved={() => setHasImportedStamps(true)} />}
-        <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht öffnen." />
+        <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht öffnen."
+          onContinue={() => { if (busy) return; closeSearchModal(); void handleAdvance(); }} />
       </SafeAreaView>
     </LinearGradient>
   );
@@ -1121,6 +1123,7 @@ const useStyles = themedStyles((colors) => ({
   selectionCheck: { position: 'absolute', top: 10, right: 10, backgroundColor: colors.fill('#41664a'), width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   infoRow: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   flowDock: { flexShrink: 0, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 16, gap: 10, backgroundColor: colors.fill('#f3efe6') },
+  flowDockHidden: { opacity: 0 },
   gradient: {
     flex: 1,
   },
