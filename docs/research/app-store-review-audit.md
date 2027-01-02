@@ -1,5 +1,7 @@
 # Wettbewerber-Rezensionen und Funktionsabgleich
 
+[Ergänzung vom 27.12.2026 mit Sternzahlen, fünf häufigen Beschwerden und Screenshot-Texten](ios-rezensionen.md)
+
 Stand: 20.10.2026. Codebasis: `develop`, Commit `e1737a5f25c204dd9a7f6be5f7a107d908de5422`, App 1.8.0. Untersuchung umfasst die aktuelle Expo-App, CAP-Backend und dokumentierte Planung. Ältere UI5-Funktionen werden nicht als fertige Expo-Funktionen gezählt.
 
 ## Ergebnis
