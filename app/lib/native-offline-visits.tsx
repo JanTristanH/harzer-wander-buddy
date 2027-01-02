@@ -311,6 +311,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     },
     mayBeSent: (id) => Boolean(queue?.mayBeSent(id)),
     withdraw: (id) => store((current) => current.withdraw(id)),
+    restore: (entry) => store((current) => current.add(entry)),
     deleted(ids) {
       for (const id of ids) {
         deletedIds.current.add(id);

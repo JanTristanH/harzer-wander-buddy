@@ -4,6 +4,7 @@ import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { useOpenTab } from '@/hooks/use-open-tab';
 import { useCarouselEdge } from '@/hooks/use-carousel-edge';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
+import { RevealedSection, useSectionReveal } from '@/components/section-reveal';
 import { useVisitReveal, VisitFlightLayer, VisitHighlight } from '@/components/visit-reveal';
 import { StampCatalogInfo } from '@/components/stamp-catalog-info';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
@@ -57,7 +58,7 @@ import { SafeAreaView, useSafeAreaInsets } from '@/components/safe-area';
 
 import { RouteSourceNote } from '@/components/route-source-note';
 import { SectionCard } from '@/components/section-card';
-import { AppColors, OnImage } from '@/constants/theme';
+import { AppColors, Layout, OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
@@ -83,6 +84,7 @@ import { getOwnStampPhotos } from '@/lib/stamp-photos';
 import {
   createStamping,
   deleteStamping,
+  HttpStatusError,
   type LatestVisitedStamp,
   type MapData,
   type ProfileOverviewData,
@@ -102,6 +104,7 @@ import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useHikingGroup } from '@/lib/hiking-group';
 import {
   isNetworkUnavailableError,
+  NetworkUnavailableError,
   OFFLINE_REFRESH_MESSAGE,
   requireOnlineForWrite,
 } from '@/lib/offline-write';
@@ -154,6 +157,8 @@ const STAMP_OVERVIEW_FILTERS_TO_SYNC_AFTER_VISIT: StampOverviewFilter[] = [
   'open',
   'relocated',
 ];
+
+const DELETE_OFFLINE_MESSAGE = 'Übertragene Besuche kannst du nur online löschen.';
 
 const emptyNearbyStampsIllustration = require('@/assets/images/buddy/telescope.png');
 
@@ -486,6 +491,9 @@ function StampDetailContent() {
   const visitIds = useMemo(() => detail?.myVisits.map((visit) => visit.ID) ?? [], [detail?.myVisits]);
   const visitReveal = useVisitReveal({ visitIds, bottomPadding: SCROLL_BOTTOM_PADDING });
   const { scrollRef: revealScrollRef } = visitReveal;
+  const visitsReveal = useSectionReveal({
+    scrollRef: revealScrollRef, contentRef: visitReveal.contentRef, bottomPadding: SCROLL_BOTTOM_PADDING,
+  });
   const { scrollRef: headerScrollRef } = stretchyHeader;
   const setScrollRef = useCallback((view: ScrollViewInstance | null) => {
     revealScrollRef.current = view;
@@ -714,37 +722,6 @@ function StampDetailContent() {
         params: { stampId: detail.stamp.ID, mapRequest: String(Date.now()) },
       } as never);
     }, { leavesScreen: Platform.OS !== 'web' });
-  }
-
-  async function refreshAfterVisitMutation() {
-    const filteredStampsOverviewKeys = STAMP_OVERVIEW_FILTERS_TO_SYNC_AFTER_VISIT.map((filter) =>
-      queryKeys.stampsOverviewByFilter(claims?.sub, filter, groupUserIds)
-    );
-
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.stampDetail(claims?.sub, stampId, groupUserIds),
-        exact: true,
-      }),
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.stampsOverview(claims?.sub, groupUserIds),
-        exact: true,
-      }),
-      ...filteredStampsOverviewKeys.map((queryKey) =>
-        queryClient.invalidateQueries({
-          queryKey,
-          exact: true,
-        })
-      ),
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.mapData(claims?.sub, groupUserIds),
-        exact: true,
-      }),
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.profileOverview(claims?.sub),
-        exact: true,
-      }),
-    ]);
   }
 
   function removeVisitFromCaches(stampingId: string) {
@@ -1316,18 +1293,49 @@ function StampDetailContent() {
     void handleStampVisit();
   };
 
+  /** Visits the server cannot know yet are deleted on this device, all others need a connection. */
+  function canDeleteVisit(visitId: string) {
+    return canPerformWrites ||
+      (offlineVisits.entries.some((entry) => entry.id === visitId) && offlineVisits.quick?.mayBeSent(visitId) === false);
+  }
+
+  async function deletePendingVisit(visitId: string) {
+    const queued = offlineVisits.entries.find((entry) => entry.id === visitId);
+    if (queued && await offlineVisits.quick?.withdraw(visitId)) return;
+    try {
+      if (!accessToken) throw new NetworkUnavailableError(DELETE_OFFLINE_MESSAGE);
+      await deleteStamping(accessToken, visitId);
+    } catch (nextError) {
+      // The upload had not arrived.
+      if (!(nextError instanceof HttpStatusError && nextError.status === 404)) {
+        // Not deleted: put the visit back, or the error and the screen contradict each other.
+        if (queued) await offlineVisits.quick?.restore(queued);
+        void invalidateVisitQueries(queryClient);
+        throw nextError;
+      }
+    }
+    offlineVisits.quick?.deleted([visitId]);
+  }
+
   async function handleDeleteVisit(stampingId: string) {
-    if (!accessToken || busyVisitId) {
+    if (busyVisitId) {
       return;
     }
 
     try {
-      requireOnlineForWrite(canPerformWrites, 'Besuche können nur online gelöscht werden.');
+      requireOnlineForWrite(canDeleteVisit(stampingId), DELETE_OFFLINE_MESSAGE);
       setBusyVisitId(stampingId);
-      await deleteStamping(accessToken, stampingId);
-      offlineVisits.clearConfirmation?.(stampingId);
-      removeVisitFromCaches(stampingId);
-      await refreshAfterVisitMutation();
+      if (detail?.myVisits.find((visit) => visit.ID === stampingId)?.pendingSync) {
+        // Shown on top of the loaded data, which does not contain this visit yet.
+        await deletePendingVisit(stampingId);
+      } else {
+        if (!accessToken) return;
+        await deleteStamping(accessToken, stampingId);
+        offlineVisits.clearConfirmation?.(stampingId);
+        removeVisitFromCaches(stampingId);
+      }
+      if (detail?.myVisits.every((visit) => visit.ID === stampingId)) setIsEditingVisits(false);
+      await invalidateVisitQueries(queryClient);
     } catch (nextError) {
       void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
@@ -1349,19 +1357,22 @@ function StampDetailContent() {
     }
   }
 
-  function confirmDeleteVisit(stampingId: string) {
-    if (!canPerformWrites) {
-      showMessage('Offline', 'Besuche können nur online gelöscht werden.');
-      return;
-    }
+  function confirmDeleteVisit(visit: VisitStamping) {
+    const remaining = (detail?.myVisits.length ?? 1) - 1;
 
     confirmAction({
       title: 'Besuch löschen?',
-      message: 'Dieser Besuchseintrag wird dauerhaft entfernt.',
+      message: [
+        `Der Besuch vom ${formatVisitDate(getVisitTimestamp(visit))} wird endgültig gelöscht.`,
+        remaining === 0 ? 'Danach ist die Stelle wieder unbesucht.'
+          : `Die Stelle bleibt besucht, weil noch ${remaining === 1 ? 'ein weiterer Besuch' : `${remaining} weitere Besuche`} eingetragen ${remaining === 1 ? 'ist' : 'sind'}.`,
+        'Fortschritt und Abzeichen passen sich an.',
+        ...(bookletChoice.hasChoice ? ['Stempel in deinen anderen Heften bleiben erhalten.'] : []),
+      ].join(' '),
       confirmText: 'Löschen',
       destructive: true,
       onConfirm: () => {
-        void handleDeleteVisit(stampingId);
+        void handleDeleteVisit(visit.ID);
       },
     });
   }
@@ -1386,7 +1397,7 @@ function StampDetailContent() {
       const updatedStamping = await updateStamping(accessToken, stampingId, nextVisitedAt);
       updateVisitDateCaches(stampingId, updatedStamping.visitedAt || nextVisitedAt);
       void triggerHaptic('success');
-      await refreshAfterVisitMutation();
+      await invalidateVisitQueries(queryClient);
     } catch (nextError) {
       void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
@@ -1412,7 +1423,13 @@ function StampDetailContent() {
     // The note field stays mounted while hidden and would keep the keyboard open.
     Keyboard.dismiss();
     visitReveal.cancel();
+    visitsReveal.cancel();
     setActiveTab(tab);
+  }
+
+  function handleShowVisits() {
+    handleSelectTab('visits');
+    void visitsReveal.reveal();
   }
 
   function handleToggleVisitEditing() {
@@ -1976,7 +1993,7 @@ function StampDetailContent() {
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           ref={setScrollRef}
-          onScrollBeginDrag={visitReveal.onUserScroll}
+          onScrollBeginDrag={() => { visitReveal.onUserScroll(); visitsReveal.cancel(); }}
           alwaysBounceVertical
           bounces
           contentContainerStyle={styles.scrollContent}
@@ -2031,20 +2048,29 @@ function StampDetailContent() {
 
               <View style={[styles.topRightActions, fontScale >= 1.5 && styles.topRightActionsLargeText]}>
                 {isGuest ? null : (
-                  <ConfirmPulse value={visited} style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
-                    <IconSwap
-                      color={visited ? colors.app.primary : colors.app.warning}
-                      name={visited ? 'check' : 'x'}
-                      size={11}
-                    />
-                    <Text
-                      style={[
-                        styles.statusPillLabel,
-                        visited ? styles.statusPillLabelVisited : styles.statusPillLabelOpen,
-                      ]}>
-                      {visited ? 'Besucht' : 'Unbesucht'}
-                    </Text>
-                  </ConfirmPulse>
+                  <Pressable
+                    accessibilityHint={visited ? 'Dort kannst du einzelne Besuche löschen.' : undefined}
+                    accessibilityLabel={visited ? 'Besucht. Meine Besuche anzeigen' : 'Unbesucht'}
+                    accessibilityRole={visited ? 'button' : 'text'}
+                    focusable={visited}
+                    onPress={visited ? handleShowVisits : undefined}
+                    style={({ pressed }) => [styles.statusPillPressable, visited && pressed && styles.topButtonPressed]}>
+                    <ConfirmPulse value={visited} style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
+                      <IconSwap
+                        color={visited ? colors.app.primary : colors.app.warning}
+                        name={visited ? 'check' : 'x'}
+                        size={11}
+                      />
+                      <Text
+                        style={[
+                          styles.statusPillLabel,
+                          visited ? styles.statusPillLabelVisited : styles.statusPillLabelOpen,
+                        ]}>
+                        {visited ? 'Besucht' : 'Unbesucht'}
+                      </Text>
+                      {visited ? <Feather color={colors.app.primary} name="chevron-right" size={14} /> : null}
+                    </ConfirmPulse>
+                  </Pressable>
                 )}
                 <Pressable
                   accessibilityLabel="Stempelstelle teilen"
@@ -2308,18 +2334,19 @@ function StampDetailContent() {
                   </View>
 
                   <View style={[styles.tabPanel, activeTab !== 'visits' && styles.tabPanelHidden]}>
-                    {detail.myVisits.length > 0 || showVisitSkeletons || !visited ? (
+                    <RevealedSection reveal={visitsReveal}>
                       <SectionCard
                         title="Meine bisherigen Besuche"
                         action={
                           showVisitSkeletons ? (
                             <SkeletonText
-                              sample="Bearbeiten"
+                              sample="Datum ändern"
                               style={styles.sectionAction}
                               textStyle={styles.sectionActionLabel}
                             />
                           ) : detail.myVisits.length > 0 && !isPlaceholderData ? (
                             <Pressable
+                              accessibilityRole="button"
                               disabled={!!busyVisitId || !canPerformWrites}
                               onPress={handleToggleVisitEditing}
                               style={({ pressed }) => [
@@ -2328,7 +2355,7 @@ function StampDetailContent() {
                                 pressed && canPerformWrites && styles.sectionActionPressed,
                               ]}>
                               <Text style={styles.sectionActionLabel}>
-                                {isEditingVisits ? 'Fertig' : 'Bearbeiten'}
+                                {isEditingVisits ? 'Fertig' : 'Datum ändern'}
                               </Text>
                             </Pressable>
                           ) : null
@@ -2340,63 +2367,76 @@ function StampDetailContent() {
                             </View>
                           ))
                         ) : detail.myVisits.length > 0 ? (
-                          detail.myVisits.map((visit) => (
-                            <View
-                              key={visit.ID}
-                              ref={visitReveal.isRevealed(visit.ID) ? visitReveal.rowRef : undefined}
-                              collapsable={false}
-                              style={styles.visitCard}>
-                              {visitReveal.isRevealed(visit.ID) ? (
-                                <VisitHighlight reveal={visitReveal} showBadge={!isEditingVisits} />
-                              ) : null}
-                              {isEditingVisits ? (
-                                <View style={styles.visitInlineRow}>
+                          <>
+                            {detail.myVisits.map((visit) => {
+                              const date = formatVisitDate(getVisitTimestamp(visit));
+                              // A visit still being saved has no lasting ID yet.
+                              const deleteDisabled = !!busyVisitId || visit.ID.startsWith('optimistic-') || !canDeleteVisit(visit.ID);
+                              return (
+                                <View key={visit.ID} style={[styles.visitRow, fontScale >= 1.5 && styles.visitRowLargeText]}>
+                                  <View
+                                    ref={visitReveal.isRevealed(visit.ID) ? visitReveal.rowRef : undefined}
+                                    collapsable={false}
+                                    style={fontScale >= 1.5 ? styles.visitDateLargeText : styles.visitDate}>
+                                    {visitReveal.isRevealed(visit.ID) ? (
+                                      <VisitHighlight reveal={visitReveal} showBadge={!isEditingVisits} />
+                                    ) : null}
+                                    {isEditingVisits ? (
+                                      <Pressable
+                                        accessibilityLabel={`Datum ${date} ändern`}
+                                        accessibilityRole="button"
+                                        disabled={!!busyVisitId || !canPerformWrites || visit.pendingSync}
+                                        onPress={() => openVisitPicker(visit.ID, visitDrafts[visit.ID])}
+                                        style={({ pressed }) => [
+                                          styles.visitPickerButton,
+                                          (!!busyVisitId || !canPerformWrites || visit.pendingSync) && styles.visitActionDisabled,
+                                          pressed && styles.sectionActionPressed,
+                                        ]}>
+                                        <Text style={styles.visitPickerLabel}>
+                                          {visitDrafts[visit.ID]
+                                            ? formatEditableVisitDate(visitDrafts[visit.ID])
+                                            : 'Zeit wählen'}
+                                        </Text>
+                                        <Feather color={colors.app.textMuted} name="calendar" size={16} />
+                                      </Pressable>
+                                    ) : (
+                                      <Text style={styles.simpleItemTitle}>{date}</Text>
+                                    )}
+                                  </View>
                                   <Pressable
-                                    disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
-                                    onPress={() => openVisitPicker(visit.ID, visitDrafts[visit.ID])}
+                                    accessibilityLabel={`Besuch vom ${date} löschen`}
+                                    accessibilityRole="button"
+                                    accessibilityState={{ disabled: deleteDisabled, busy: busyVisitId === visit.ID }}
+                                    disabled={deleteDisabled}
+                                    onPress={() => confirmDeleteVisit(visit)}
                                     style={({ pressed }) => [
-                                      styles.visitPickerButton,
-                                      (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
-                                      pressed &&
-                                      busyVisitId !== visit.ID &&
-                                      canPerformWrites &&
-                                      styles.sectionActionPressed,
-                                    ]}>
-                                    <Text style={styles.visitPickerLabel}>
-                                      {visitDrafts[visit.ID]
-                                        ? formatEditableVisitDate(visitDrafts[visit.ID])
-                                        : 'Zeit wählen'}
-                                    </Text>
-                                    <Feather color={colors.app.textMuted} name="calendar" size={16} />
-                                  </Pressable>
-                                  <Pressable
-                                    disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
-                                    onPress={() => confirmDeleteVisit(visit.ID)}
-                                    style={({ pressed }) => [
-                                      styles.visitActionButton,
                                       styles.visitDeleteButton,
-                                      styles.visitInlineAction,
-                                      pressed &&
-                                      busyVisitId !== visit.ID &&
-                                      canPerformWrites &&
-                                      styles.sectionActionPressed,
-                                      (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
+                                      deleteDisabled && styles.visitActionDisabled,
+                                      pressed && styles.sectionActionPressed,
                                     ]}>
+                                    <Feather color={colors.buddy.error} name="trash-2" size={15} />
                                     <Text style={styles.visitDeleteLabel}>Löschen</Text>
                                   </Pressable>
                                 </View>
-                              ) : (
-                                <Text style={styles.simpleItemTitle}>
-                                  {formatVisitDate(getVisitTimestamp(visit))}
-                                </Text>
-                              )}
-                            </View>
-                          ))
+                              );
+                            })}
+                            <Text style={styles.visitHint}>
+                              {detail.myVisits.some((visit) => !canDeleteVisit(visit.ID))
+                                ? DELETE_OFFLINE_MESSAGE
+                                : detail.myVisits.length === 1
+                                  ? 'Falsch gestempelt? Lösche den Besuch, dann ist die Stelle wieder unbesucht.'
+                                  : 'Falsch gestempelt? Lösche den einzelnen Besuch. Sind alle Besuche gelöscht, ist die Stelle wieder unbesucht.'}
+                            </Text>
+                          </>
                         ) : (
-                          <Text style={styles.emptySectionText}>Noch kein Besuch gestempelt.</Text>
+                          <Text style={styles.emptySectionText}>
+                            {!visited ? 'Noch kein Besuch gestempelt.'
+                              : isOffline ? 'Deine Besuche erscheinen, sobald du wieder Empfang hast.'
+                              : 'Deine Besuche konnten nicht geladen werden.'}
+                          </Text>
                         )}
                       </SectionCard>
-                    ) : null}
+                    </RevealedSection>
 
                     <StampNoteSection
                       syncStatus={offlineNotes.isNative ? offlineNotes.storageError ?? (!offlineNotes.ready
@@ -2994,8 +3034,18 @@ const useStyles = themedStyles((colors) => ({
     flexDirection: 'row',
     gap: 5,
   },
+  statusPillPressable: {
+    flexShrink: 1,
+  },
   statusPillVisited: {
+    minHeight: Layout.touchTarget,
+    paddingHorizontal: 10,
     backgroundColor: colors.fill('#e2eee6'),
+    shadowColor: AppColors.shadow,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
   statusPillOpen: {
     backgroundColor: colors.fill('#f0e9dd'),
@@ -3208,13 +3258,7 @@ const useStyles = themedStyles((colors) => ({
   visitCard: {
     gap: 8,
   },
-  visitInlineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   visitPickerButton: {
-    flex: 1,
     minHeight: 48,
     borderRadius: 12,
     backgroundColor: colors.app.background,
@@ -3227,26 +3271,44 @@ const useStyles = themedStyles((colors) => ({
     color: colors.app.text,
     fontSize: 13,
   },
-  visitActionButton: {
-    minHeight: 48,
-    borderRadius: 12,
+  visitRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
+    gap: 12,
   },
-  visitInlineAction: {
-    flexShrink: 0,
+  visitRowLargeText: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+  },
+  visitDate: {
+    flex: 1,
+  },
+  visitDateLargeText: {
+    alignSelf: 'stretch',
   },
   visitDeleteButton: {
+    minHeight: Layout.touchTarget,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
     backgroundColor: colors.fill('#efe6d8'),
+  },
+  visitDeleteLabel: {
+    flexShrink: 1,
+    color: colors.buddy.error,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  visitHint: {
+    color: colors.app.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
   },
   visitActionDisabled: {
     opacity: 0.5,
-  },
-  visitDeleteLabel: {
-    color: colors.ink('#6f5e40'),
-    fontSize: 12,
-    fontWeight: '600',
   },
   simpleItemTitle: {
     color: colors.app.textMuted,

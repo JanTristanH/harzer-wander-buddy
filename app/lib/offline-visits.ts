@@ -11,6 +11,8 @@ export type QuickVisits = {
   mayBeSent(id: string): boolean;
   /** See `OfflineVisitQueue.withdraw`. */
   withdraw(id: string): Promise<boolean>;
+  /** Puts a withdrawn visit back unchanged because the server did not delete it. */
+  restore(entry: OfflineVisit): Promise<void>;
   /** Forgets visits deleted on the server and reloads the visit data once stamping pauses. */
   deleted(ids: readonly string[]): void;
   /** The overview was left: uploads and reloads at once and reports new badges in one message. */
