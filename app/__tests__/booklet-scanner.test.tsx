@@ -20,7 +20,10 @@ jest.mock('@/lib/auth', () => ({
 }));
 jest.mock('@/components/visit-day-field', () => {
   const { Text } = jest.requireActual('react-native');
-  return { VisitDayField: ({ onChange }: { onChange: (day: Date) => void }) => <Text onPress={() => onChange(new Date(2026, 2, 29))}>29. März wählen</Text> };
+  return { VisitDayField: ({ onChange }: { onChange: (day: Date) => void }) => <>
+    <Text onPress={() => onChange(new Date(2026, 2, 29))}>29. März wählen</Text>
+    <Text onPress={() => onChange(new Date())}>Heute wählen</Text>
+  </> };
 });
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/lib/queries', () => ({
@@ -45,6 +48,8 @@ let mockNumberGates: Promise<void>[] = [];
 let mockUnreadable: number[] = [];
 let mockPhotoCount = 0;
 let mockCropGate: Promise<void> = Promise.resolve();
+let mockLines: unknown[] = [];
+jest.mock('@/lib/booklet-dates', () => ({ ...jest.requireActual('@/lib/booklet-dates'), readTextLines: async () => mockLines }));
 jest.mock('@/lib/booklet-photo', () => {
   const readPhoto = async () => ({ uri: 'photo', pixels: { width: 3, height: 4, data: new Uint8Array(48) } });
   return {
@@ -113,6 +118,7 @@ beforeEach(() => {
   mockUnreadable = [];
   mockPhotoCount = 0;
   mockCropGate = Promise.resolve();
+  mockLines = [];
 });
 
 test('reads a sideways spread in a portrait photo as two pages', async () => {
@@ -147,7 +153,7 @@ test('asks for the page of an unread photo before the selection can be saved', a
   // The button at the top leads to the open page instead of past it.
   await fireEvent.press(screen.getByText('Fertig'));
   expect(screen.getByText('Seite 2 von 2')).toBeTruthy();
-  expect(screen.getByText(/nicht lesbar/)).toBeTruthy();
+  expect(screen.getByText(/keine Stempelnummern gefunden/)).toBeTruthy();
   expect(screen.getByText('Vermutlich Nr. 13–24')).toBeTruthy();
   await fireEvent.press(screen.getByText('Fertig'));
   await fireEvent.press(screen.getByText('Zur Übersicht'));
@@ -187,14 +193,14 @@ test('corrects the page during the review and saves its stamps', async () => {
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
   expect(screen.getByText('Nr. 13–24')).toBeTruthy();
-  expect(screen.queryByText(/nicht lesbar/)).toBeNull();
-  expect(screen.getByText('0 neue Stempel im Stapel')).toBeTruthy();
+  expect(screen.queryByText(/keine Stempelnummern gefunden/)).toBeNull();
+  expect(screen.getByText('Insgesamt 0 neue Stempel')).toBeTruthy();
   // Only the recognized page shows until the others are asked for.
   expect(screen.queryByLabelText('Nr. 1–12')).toBeNull();
   await fireEvent.press(screen.getByText('Seite ändern'));
   await fireEvent.press(screen.getByLabelText('Nr. 1–12'));
   expect(screen.getByText('Nr. 1–12')).toBeTruthy();
-  expect(screen.getByText('2 neue Stempel im Stapel')).toBeTruthy();
+  expect(screen.getByText('Insgesamt 2 neue Stempel')).toBeTruthy();
   await fireEvent.press(screen.getByText('Fertig'));
   expect(await screen.findByText('Auswahl prüfen')).toBeTruthy();
   await fireEvent.press(screen.getByText('2 Stempel speichern'));
@@ -360,11 +366,11 @@ test('keeps corrections on scanned pages when the crop of the pass arrives late'
   await fireEvent.press(screen.getByText('Ecken übernehmen'));
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
-  expect(screen.getByText('2 neue Stempel im Stapel')).toBeTruthy();
+  expect(screen.getByText('Insgesamt 2 neue Stempel')).toBeTruthy();
   await act(async () => { finishCrop(); });
   await fireEvent.press(screen.getByText('Fotos'));
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
-  expect(await screen.findByText('2 neue Stempel im Stapel')).toBeTruthy();
+  expect(await screen.findByText('Insgesamt 2 neue Stempel')).toBeTruthy();
 });
 
 test('saves into the opened booklet and skips only stamps already in it', async () => {
@@ -493,6 +499,28 @@ test('gives all new stamps the same day, special ones included', async () => {
   await screen.findByText('3 neue Stempel wurden gespeichert.');
   const noon = new Date(2026, 2, 29, 12).toISOString();
   expect(mockCreate.mock.calls[0][1].map((visit: { visitedAt?: string }) => visit.visitedAt)).toEqual([noon, noon, noon]);
+});
+
+test('suggests a date written below the stamp, which today or another day replaces', async () => {
+  mockLines = [
+    { text: '13.6.21', x: 0.05, y: 0.25, width: 0.2, height: 0.03 },
+    { text: '9.10.21', x: 0.4, y: 0.25, width: 0.2, height: 0.03 },
+  ];
+  await review();
+  expect(screen.getByText(/Bei 2 Stempeln haben wir ein Datum im Foto gelesen/)).toBeTruthy();
+  expect(screen.getByText('13. Juni 2021 · erkannt')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Datum für einzelne ändern'));
+  expect(screen.getByLabelText('1 · Stempel 1, 13. Juni 2021 · erkannt')).toBeTruthy();
+  await fireEvent.press(screen.getByText('1 · Stempel 1'));
+  await fireEvent.press(screen.getByText('Datum für 1 Stempel ändern'));
+  await fireEvent.press(screen.getByText('Heute wählen'));
+  await fireEvent.press(screen.getByText('Übernehmen'));
+  await fireEvent.press(screen.getAllByText('Fertig').at(-1)!);
+  expect(screen.getByText(/Bei 1 Stempel haben wir ein Datum im Foto gelesen/)).toBeTruthy();
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
+  await screen.findByText('2 neue Stempel wurden gespeichert.');
+  expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: '1' },
+    { id: 'visit-2', stampId: '2', visitedAt: new Date(2021, 9, 9, 12).toISOString() }]);
 });
 
 function gate() {

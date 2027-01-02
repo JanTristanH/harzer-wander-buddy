@@ -12,10 +12,12 @@ import { formatVisitDay } from '@/lib/redate-visits';
 export type DateGroup = { title: string; stamps: Stampbox[] };
 
 /** Changes the day of several new stamps before they are saved, one selection after the other. */
-export function ScanDatesDialog({ groups, days, onChange, onClose }: {
+export function ScanDatesDialog({ groups, days, suggested, onChange, onClose }: {
   groups: DateGroup[];
   /** Days other than today, by stamp. */
   days: ReadonlyMap<string, Date>;
+  /** Stamps whose day was read in the photo. */
+  suggested: ReadonlySet<string>;
   onChange: (ids: string[], day: Date | null) => void;
   onClose: () => void;
 }) {
@@ -58,7 +60,7 @@ export function ScanDatesDialog({ groups, days, onChange, onClose }: {
         extraData={selected}
         keyExtractor={({ group, stamp }) => stamp?.ID ?? group.title}
         renderItem={({ item: { group, stamp } }) => stamp
-          ? <CheckRow checked={selected.has(stamp.ID)} detail={days.has(stamp.ID) ? formatVisitDay(days.get(stamp.ID)!) : 'Heute'} id={stamp.ID}
+          ? <CheckRow checked={selected.has(stamp.ID)} detail={days.has(stamp.ID) ? `${formatVisitDay(days.get(stamp.ID)!)}${suggested.has(stamp.ID) ? ' · erkannt' : ''}` : 'Heute'} id={stamp.ID}
             label={group.title === 'Sonderstempel' ? stamp.name : `${stamp.number} · ${stamp.name}`} onPress={toggle} />
           : <CheckRow checked={group.stamps.every(({ ID }) => selected.has(ID))} heading id={group.title} label={group.title} onPress={toggleGroup} />}
         style={styles.fill}

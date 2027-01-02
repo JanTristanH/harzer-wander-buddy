@@ -1,6 +1,6 @@
 import {
   bookletSpread, bookletTurns, bookletPage, cornerBounds, cornerTurns, nearestCorner, passGrids, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, renumberPage,
-  movePage, passSpread, pageInk, scanPages, selectedStamps, turnPoints, unassignedStamps, validCorners, validPass, type Capture, type PhotoPixels,
+  movePage, passSpread, pageInk, scanPages, selectedStamps, turnPoints, unassignedStamps, untouchedFinds, validCorners, validPass, type Capture, type PhotoPixels,
 } from '@/lib/booklet-scan';
 
 // An opened booklet on a dark cloth, covering only the middle of the photo:
@@ -313,4 +313,12 @@ test('grabs the nearest corner, lays out the fields of marked corners and crops 
   expect(bounds.width).toBeCloseTo(0.8);
   expect(bounds.height).toBeCloseTo(0.5);
   expect(cornerBounds([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }])).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+});
+
+test('points to fields behind the last number that look stamped until the user decides', () => {
+  const found = Array.from({ length: 12 }, (_, i) => i === 0 || i === 7);
+  const page = { source: { uri: '', first: '217', spread: false }, uri: '', aspect: 1, first: 217, corners: [], found, ink: found.map((_, i) => i === 0) };
+  expect(untouchedFinds(page)).toBe(1);
+  expect(untouchedFinds({ ...page, edited: found.map((_, i) => i === 7) })).toBe(0);
+  expect(untouchedFinds({ ...page, source: { ...page.source, special: true } })).toBe(0);
 });

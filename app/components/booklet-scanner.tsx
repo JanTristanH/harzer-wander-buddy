@@ -18,6 +18,7 @@ import { StampSelectionCelebration } from '@/components/stamp-selection-feedback
 import { StampingSuccessCard, useOpenBadges } from '@/components/stamping-success-card';
 import { DialogCard } from '@/components/ui/motion';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
+import { fieldDates, readTextLines } from '@/lib/booklet-dates';
 import { cropPass, loadImagePicker, readMarkedPhoto, readPageNumber, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -29,7 +30,7 @@ import { isSpecialStamp } from '@/lib/stamp-catalog';
 import {
   bookletPage, bookletSpread, columns, gridLines, indexBookletStamps, movePage, nearestCorner, nextFirst,
   pageInk, pageProjection, pageStarts, passGrids, passSpread, renumberPage, rows,
-  scanPages, selectedStamps, turnPoints, unassignedStamps, validCorners, updateCapture, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
+  scanPages, selectedStamps, turnPoints, unassignedStamps, untouchedFinds, validCorners, updateCapture, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
 
 function Action({ label, onPress, disabled, secondary }: {
@@ -307,8 +308,17 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   const foundSpecials = Math.max(0, unassignedStamps(pages, stamps) - placedSpecials.length);
   const unassigned = Math.max(0, foundSpecials - chosenSpecials.length);
   const selected = [...regular, ...chosenSpecials];
-  // Days chosen by hand, by stamp. All others get the time of saving.
-  const [days, setDays] = useState<ReadonlyMap<string, Date>>(new Map());
+  // Days chosen by hand, by stamp; null for today. They replace a date read in the photo.
+  const [chosenDays, setChosenDays] = useState<ReadonlyMap<string, Date | null>>(new Map());
+  const readDays = useMemo(() => writtenDays(pages, stamps), [pages, stamps]);
+  // All stamps without a day get the time of saving.
+  const days = useMemo(() => {
+    const result = new Map(readDays);
+    chosenDays.forEach((day, id) => { if (day) result.set(id, day); else result.delete(id); });
+    return result;
+  }, [readDays, chosenDays]);
+  const suggested = useMemo(() => new Set([...readDays.keys()].filter(id => !chosenDays.has(id))), [readDays, chosenDays]);
+  const suggestions = selected.filter(stamp => suggested.has(stamp.ID)).length;
   const dated = selected.filter(stamp => days.has(stamp.ID)).length;
   const [dialog, setDialog] = useState<'specials' | 'day' | 'days' | null>(null);
   // Pages with a guessed number must be chosen before anything can be saved.
@@ -362,7 +372,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     if (batch.length > 1) return;
     // Without photos the next ones may show another booklet.
     setSpecialIds([]);
-    setDays(new Map());
+    setChosenDays(new Map());
   }
 
   async function rotate(i: number) {
@@ -463,16 +473,21 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       if (spread !== capture.spread) update({ spread, auto: false });
     }
     const scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
-    if (capture.numbered) return scanned;
+    const text = readTextLines(capture.uri, photo.turns);
+    const withText = async (items: ScanPage[]) => {
+      const lines = await text;
+      return items.map(item => ({ ...item, lines }));
+    };
+    if (capture.numbered) return withText(scanned);
     const found = countInk(scanned);
     // An unread number keeps the counted one as a guess, which the review asks to confirm.
     const first = await readPageNumber(capture.uri, photo.turns, scanned, fields => {
       if (run.stopped) throw new Error();
       setProgress({ ...shown, found, fields });
     }).catch(() => null);
-    if (run.stopped || !first) return scanned;
+    if (run.stopped || !first) return withText(scanned);
     update({ first: String(first), numbered: true });
-    return scanPages(capture, photo.pixels, photo.uri, photo.corners);
+    return withText(scanPages(capture, photo.pixels, photo.uri, photo.corners));
   }
 
   // Photos read so far need no second pass. A page read again during the review stays as it was.
@@ -611,14 +626,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   }
 
   function redate(ids: string[], day: Date | null) {
-    setDays(current => {
-      const next = new Map(current);
-      for (const id of ids) {
-        if (day) next.set(id, day);
-        else next.delete(id);
-      }
-      return next;
-    });
+    setChosenDays(current => new Map([...current, ...ids.map(id => [id, day] as const)]));
   }
 
   async function save() {
@@ -739,19 +747,24 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label="Neu beginnen" secondary disabled={!points.length} onPress={() => setPoints([])} />
           <Action label="Abbrechen" secondary onPress={() => { setPoints(null); setMessage(''); }} />
         </> : page ? <>
-          <Text style={styles.copy}>{!page.source.numbered ? 'Die Nummern waren im Foto nicht lesbar. Wähle die passende Seite oder „Seite mit Sonderstempeln“, dann geht es weiter.'
+          <Text style={styles.copy}>{!page.source.numbered ? 'Auf dieser Seite haben wir keine Stempelnummern gefunden. Sind hier nur Sonderstempel? Sonst wähle, welche Nummern auf der Seite stehen.'
             : page.source.special ? 'Stimmt die Anzahl? Tippe auf Felder zum Ändern. Welche Sonderstempel es sind, wählst du in der Übersicht.'
-              : `Stimmt alles? Tippe auf Felder zum Ändern.${page.first + 11 > 222 ? ' Felder ohne Nummer werten wir nicht aus. Tippe sie an, wenn dort ein Stempel ist.' : ''}`}</Text>
+              : `Stimmt alles? Tippe auf Felder zum Ändern.${page.first + 11 > 222 && !untouchedFinds(page) ? ' Felder ohne Nummer werten wir nicht aus. Tippe sie an, wenn dort ein Stempel ist.' : ''}`}</Text>
+          {page.source.numbered && untouchedFinds(page) > 0 && <View style={styles.summary}>
+            <Text style={styles.label}>{openFinds(page)}</Text>
+            <Text style={styles.copy}>Tippe auf das Feld, wenn dort ein Stempel ist. Aufgedruckten Text kannst du ignorieren.</Text>
+          </View>}
           <PageGrid key={index} page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink, edited: ink.map((value, i) => !!page.edited?.[i] || value !== page.ink[i]) })} onPageChange={changePage} />
           <View style={styles.header}>
             <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
             <Text style={[styles.hint, styles.count]}>{page.source.special
-              ? `${unassignedStamps([page], stamps)} Stempel auf dieser Seite` : `${regular.length} neue Stempel im Stapel`}</Text>
+              ? `${unassignedStamps([page], stamps)} Stempel auf dieser Seite` : `Insgesamt ${selected.length} neue Stempel`}</Text>
           </View>
         </> : <>
           <Text style={styles.copy}>Prüfe die Zuordnung vor dem Speichern. Doppelte und bereits gesammelte Stempel werden übersprungen.</Text>
           {selected.length > 0 && <View style={styles.summary}>
             <Text style={styles.label}>Datum</Text>
+            {suggestions > 0 && <Text style={styles.copy}>{suggestions === 1 ? 'Bei 1 Stempel haben wir ein Datum im Foto gelesen. Es ist' : `Bei ${suggestions} Stempeln haben wir ein Datum im Foto gelesen. Sie sind`} unten mit „erkannt“ markiert. Bitte prüfe {suggestions === 1 ? 'es' : 'sie'}, Handschrift lesen wir nicht immer richtig.</Text>}
             <Text style={styles.copy}>{!dated ? 'Alle neuen Stempel bekommen das heutige Datum. Steht im Heft ein anderes, ändere es hier.'
               : dated === selected.length ? 'Alle neuen Stempel haben ein eigenes Datum.'
                 : `${dated} Stempel mit eigenem Datum, ${selected.length - dated} mit dem heutigen.`}</Text>
@@ -762,8 +775,9 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
             <Text style={styles.label}>Sonderstempel</Text>
             {chosenSpecials.length > 0 && <>
               <Text style={styles.copy}>Von dir zugeordnet:</Text>
-              <StampList items={chosenSpecials} days={days} />
+              <StampList items={chosenSpecials} days={days} suggested={suggested} />
             </>}
+            {foundSpecials > 0 && chosenSpecials.length > foundSpecials && <Text style={styles.copy}>Auf den Fotos {foundSpecials === 1 ? 'ist nur 1 Stempel' : `sind nur ${foundSpecials} Stempel`} ohne Nummer markiert, du hast {chosenSpecials.length} Sonderstempel gewählt. Passt das?</Text>}
             {(unassigned > 0 || !chosenSpecials.length) && <Text style={styles.copy}>{unassigned > 0
               ? `${chosenSpecials.length ? 'Noch offen: ' : ''}${unassigned === 1 ? '1 weiterer Stempel' : `${unassigned} weitere Stempel`} erkannt, aber nicht zugeordnet.${specials.length ? ` Wähle aus, ${unassigned === 1 ? 'welcher es ist' : 'welche es sind'}.` : ' In der App fehlt gerade ein passender Sonderstempel.'}`
               : 'Hast du auch Sonderstempel im Heft? Wir erkennen sie nicht automatisch, du kannst sie hier auswählen.'}</Text>}
@@ -772,8 +786,9 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           {pages.map((item, i) => <Pressable key={i} accessibilityRole="button" onPress={() => { go(i); setEditing(true); }} style={styles.summary}>
             <Text style={styles.label}>Seite {i + 1} · {pageName(item)}</Text>
             {item.source.special ? <Text style={styles.copy}>{unassignedStamps([item], stamps) || 'Kein'} Stempel erkannt</Text>
-              : <StampList items={selectedStamps([item], stamps, saved)} days={days} />}
+              : <StampList items={selectedStamps([item], stamps, saved)} days={days} suggested={suggested} />}
             {!item.source.special && unassignedStamps([item], stamps) > 0 && <Text style={styles.copy}>Dazu {unassignedStamps([item], stamps)} Stempel ohne Nummer</Text>}
+            {untouchedFinds(item) > 0 && <Text style={styles.copy}>{openFinds(item)}</Text>}
             <Text style={styles.link}>Auswahl ändern</Text>
           </Pressable>)}
           {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
@@ -795,7 +810,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       {dialog === 'day' && <DayDialog title="Datum ändern" day={commonDay(selected, days)}
         body={selected.length === 1 ? 'Gilt für den neuen Stempel.' : `Gilt für alle ${selected.length} neuen Stempel.`}
         onCancel={() => setDialog(null)} onSave={day => { redate(selected.map(stamp => stamp.ID), day); setDialog(null); }} />}
-      {dialog === 'days' && <ScanDatesDialog days={days} onChange={redate} onClose={() => setDialog(null)}
+      {dialog === 'days' && <ScanDatesDialog days={days} suggested={suggested} onChange={redate} onClose={() => setDialog(null)}
         groups={dateGroups(pages, stamps, saved, chosenSpecials)} />}
       {cameraOpen && <BookletCamera photos={batch} onPhoto={photo => setBatch(items => addPhoto(items, photo))}
         onRemoveLast={() => removePhoto(batch.length - 1)}
@@ -901,7 +916,23 @@ function dateGroups(pages: ScanPage[], stamps: ReadonlyMap<number, Stampbox>, sa
   return [...groups, { title: 'Sonderstempel', stamps: specials }].filter(group => group.stamps.length);
 }
 
-function StampList({ items, days }: { items: Stampbox[]; days: ReadonlyMap<string, Date> }) {
+/** Dates written beside the stamps of numbered pages. The first photo of a stamp counts. */
+function writtenDays(pages: ScanPage[], stamps: ReadonlyMap<number, Stampbox>) {
+  const days = new Map<string, Date>();
+  for (const page of pages) {
+    if (page.source.special || !page.lines?.length) continue;
+    fieldDates(page.lines, page.corners).forEach((date, i) => {
+      const id = stamps.get(page.first + i)?.ID;
+      if (date && id && page.ink[i] && !days.has(id)) days.set(id, date);
+    });
+  }
+  return days;
+}
+
+const openFinds = (page: ScanPage) => untouchedFinds(page) === 1 ? 'In 1 Feld ohne Nummer könnte noch ein Stempel sein.'
+  : `In ${untouchedFinds(page)} Feldern ohne Nummer könnten noch Stempel sein.`;
+
+function StampList({ items, days, suggested }: { items: Stampbox[]; days: ReadonlyMap<string, Date>; suggested: ReadonlySet<string> }) {
   const styles = useStyles();
   if (!items.length) return <Text style={styles.copy}>Keine neuen Stempel</Text>;
   return <View>
@@ -909,7 +940,7 @@ function StampList({ items, days }: { items: Stampbox[]; days: ReadonlyMap<strin
       {!isSpecialStamp(s) && <Text style={styles.number}>{s.number}</Text>}
       <View style={styles.grow}>
         <Text style={styles.copy}>{s.name}</Text>
-        {days.has(s.ID) && <Text style={styles.hint}>{formatVisitDay(days.get(s.ID)!)}</Text>}
+        {days.size > 0 && <Text style={styles.hint}>{days.has(s.ID) ? formatVisitDay(days.get(s.ID)!) : 'Heute'}{suggested.has(s.ID) && ' · erkannt'}</Text>}
       </View>
     </View>)}
   </View>;

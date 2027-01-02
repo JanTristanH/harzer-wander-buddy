@@ -1,4 +1,5 @@
 import type { Stampbox } from './api';
+import type { TextLine } from './booklet-dates';
 import { isSpecialStamp } from './stamp-catalog';
 
 export const columns = 3;
@@ -433,8 +434,10 @@ export type Capture = {
   numbered?: boolean; special?: boolean;
 };
 // `ink` are the chosen fields: what was `found` in the photo, except for the fields `edited` by hand.
+// `lines` is the text read in the whole photo.
 export type ScanPage = {
   source: Capture; uri: string; aspect: number; first: number; corners: Point[]; ink: boolean[]; found?: boolean[]; edited?: boolean[];
+  lines?: TextLine[];
 };
 
 export function nextFirst(batch: Capture[]) {
@@ -501,6 +504,12 @@ export function unassignedStamps(pages: ScanPage[], index: ReadonlyMap<number, S
     });
   }
   return special + numbers.size;
+}
+
+// Fields behind the last number that look stamped but were left to the user, who has not touched them yet.
+export function untouchedFinds(page: ScanPage) {
+  return page.source.special || !page.found ? 0
+    : page.found.filter((found, i) => found && page.first + i > lastNumber && !page.ink[i] && !page.edited?.[i]).length;
 }
 
 // Keep manually entered starts when the preceding page count changes.
