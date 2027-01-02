@@ -2,9 +2,11 @@ import Feather from '@expo/vector-icons/Feather';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 
-import { Themes, type ColorScheme } from '@/constants/theme';
+import { ThemeSwitch } from '@/components/ui/theme-switch';
+import { OnImage, Themes, type ColorScheme } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { setAppearancePreference, useAppearancePreference, type AppearanceChoice } from '@/lib/appearance-preference';
+import { setSkipsLaunchAnimation, useSkipsLaunchAnimation } from '@/lib/launch-animation-preference';
 import { webKeyDown } from '@/lib/web-key-down';
 
 const OPTIONS: { key: AppearanceChoice; label: string }[] = [
@@ -64,7 +66,47 @@ export function AppearanceSettings() {
       </View>
       <Text style={styles.hint}>„System“ folgt der Einstellung deines Geräts.</Text>
       {error}
+      <LaunchAnimationSetting />
     </View>
+  );
+}
+
+function LaunchAnimationSetting() {
+  const styles = useStyles();
+  const { buddy } = useTheme();
+  const skips = useSkipsLaunchAnimation();
+  const [failed, setFailed] = useState(false);
+
+  async function change(next: boolean) {
+    setFailed(false);
+    try {
+      await setSkipsLaunchAnimation(next);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <>
+      <View style={styles.switchRow}>
+        <View style={styles.switchText}>
+          <Text style={styles.switchLabel}>Startanimation überspringen</Text>
+          <Text style={styles.hint}>Du bist schneller in der App. Gilt nur auf diesem Gerät.</Text>
+        </View>
+        <ThemeSwitch
+          accessibilityLabel="Startanimation überspringen"
+          onValueChange={(next) => void change(next)}
+          value={skips}
+          thumbColor={OnImage}
+          trackColor={{ false: buddy.inputBorderStrong, true: buddy.primary }}
+          // react-native-web has its own thumb color while on.
+          {...(Platform.OS === 'web' ? { activeThumbColor: OnImage } : null)}
+        />
+      </View>
+      {failed
+        ? <Text accessibilityRole="alert" style={styles.error}>Die Einstellung konnte nicht gespeichert werden. Bitte versuche es erneut.</Text>
+        : null}
+    </>
   );
 }
 
@@ -146,6 +188,9 @@ const useStyles = themedStyles((colors) => ({
   selectedLabel: { color: colors.ink('#20291f') },
   hint: { color: colors.buddy.hint, fontSize: 13, lineHeight: 18 },
   error: { color: colors.buddy.error, fontSize: 13, lineHeight: 18 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, marginTop: 8 },
+  switchText: { flex: 1, gap: 2 },
+  switchLabel: { color: colors.ink('#3d4a3d'), fontSize: 13, lineHeight: 18, fontWeight: '700' },
   question: { color: colors.buddy.label, fontSize: 13, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
   tiles: { flexDirection: 'row', gap: 8 },
   stackedTiles: { flexDirection: 'column' },
