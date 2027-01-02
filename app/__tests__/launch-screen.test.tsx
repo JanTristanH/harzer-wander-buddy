@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { launchHandoff } from '@/components/launch-handoff';
 import { LaunchScreenHost } from '@/components/launch-screen';
 import { MotionPreference } from '@/hooks/motion-preference';
+import { setSkipsLaunchAnimation } from '@/lib/launch-animation-preference';
 
 const mockSetParams = jest.fn();
 let mockIntro: string | undefined;
@@ -74,6 +75,20 @@ test('closes the launch picture above the already usable list', async () => {
   await act(async () => { jest.advanceTimersByTime(1000); });
   expect(picture()).toBeNull();
   expect(mockColdStart).toBe(false);
+});
+
+test.each([false, true])('opens the list without the animation when it is switched off (reduced motion: %s)', async (reduced) => {
+  await setSkipsLaunchAnimation(true);
+  try {
+    // The picture need not have loaded; nothing waits for it.
+    await start({ reduced, reportsPicture: false });
+    expect(screen.queryByTestId('launch-screen', { includeHiddenElements: true })).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(200); });
+    expect(picture()).toBeNull();
+    expect(mockColdStart).toBe(false);
+  } finally {
+    await setSkipsLaunchAnimation(false);
+  }
 });
 
 test('only fades with reduced motion', async () => {

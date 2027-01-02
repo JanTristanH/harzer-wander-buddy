@@ -49,3 +49,18 @@ test('the onboarding tiles show an earlier choice, store only a tap and report a
   expect(await screen.findByRole('alert')).toBeTruthy();
   expect(checked('Hell')).toBe(true);
 });
+
+test('keeps the choice to skip the launch animation on this device', async () => {
+  await render(<Settings />);
+  const launchSwitch = () => screen.getByRole('switch', { name: 'Startanimation überspringen' });
+  expect(launchSwitch().props.value).toBe(false);
+
+  await fireEvent(launchSwitch(), 'valueChange', true);
+  await waitFor(() => expect(launchSwitch().props.value).toBe(true));
+  expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('@hwb:launch-animation', 'skip');
+
+  jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('full'));
+  await fireEvent(launchSwitch(), 'valueChange', false);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(launchSwitch().props.value).toBe(true);
+});

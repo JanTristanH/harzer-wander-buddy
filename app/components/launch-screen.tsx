@@ -14,6 +14,7 @@ import { BuddyColors, Fonts, LaunchBackground, Themes } from '@/constants/theme'
 import { useMotionPreference } from '@/hooks/motion-preference';
 import { useAuth } from '@/lib/auth';
 import { endColdStart, isColdStart } from '@/lib/cold-start';
+import { loadLaunchAnimationPreference, useSkipsLaunchAnimation } from '@/lib/launch-animation-preference';
 import { ThemeContext } from '@/hooks/use-theme';
 
 const transition = require('@/assets/images/buddy/launch-transition.webp');
@@ -33,6 +34,8 @@ const PICTURE_TIMEOUT_MS = 400;
 /** Building the first screen can block the UI thread; the circle would jump over the lost time. */
 const CALM_MS = 48;
 const CALM_TIMEOUT_MS = 600;
+/** Without the animation the picture only stays until the first screen is drawn. */
+const SKIP_TIMEOUT_MS = 200;
 
 // The transition turns this picture into the first frame of the welcome picture. Its size,
 // length and the place of the launch picture inside come from scripts/generate-buddy-transition.mjs.
@@ -105,7 +108,8 @@ function StartProgress() {
  * Continues the native splash above the navigator. It stays mounted while the start
  * route hands over to the onboarding, so the picture never moves or reloads. First-time
  * guests (`/onboarding?intro=1`) leave it with "Los geht’s"; for everyone else the picture
- * closes to a circle around Buddy, with the opened screen already usable below.
+ * closes to a circle around Buddy, with the opened screen already usable below, or just
+ * disappears when the animation is switched off in the settings.
  */
 function LaunchScreen() {
   const router = useRouter();
@@ -148,6 +152,12 @@ function LaunchScreen() {
   // Dissolves while shrinking, so no speck is left in the middle.
   const dissolve = circle.interpolate({ inputRange: [buddyShare * 0.2, buddyShare], outputRange: [0, 1], extrapolate: 'clamp' });
   const [pictureShown, setPictureShown] = useState(!native);
+  // Read while the session is restored, so the choice is normally known before the picture has to go.
+  const skips = useSkipsLaunchAnimation();
+  const [choiceKnown, setChoiceKnown] = useState(false);
+  useEffect(() => {
+    void loadLaunchAnimationPreference().then(() => setChoiceKnown(true));
+  }, []);
   const showPicture = () => {
     SplashScreen.hide();
     setPictureShown(true);
@@ -174,8 +184,23 @@ function LaunchScreen() {
   }, [circle, launched, opacity, pictureOpacity]);
   useEffect(() => {
     if (!closing) return;
-    if (!pictureShown) {
-      const timer = setTimeout(() => { SplashScreen.hide(); setPictureShown(true); }, PICTURE_TIMEOUT_MS);
+    if (choiceKnown && skips) {
+      // Ends once the UI thread has drawn the first screen, so nothing unfinished flashes up.
+      const drawn = Animated.timing(new Animated.Value(0), { toValue: 1, duration: CALM_MS, useNativeDriver: native });
+      const open = () => { SplashScreen.hide(); setLaunched(true); };
+      drawn.start(({ finished }) => { if (finished) open(); });
+      const timer = setTimeout(open, SKIP_TIMEOUT_MS);
+      return () => {
+        clearTimeout(timer);
+        drawn.stop();
+      };
+    }
+    if (!choiceKnown || !pictureShown) {
+      const timer = setTimeout(() => {
+        SplashScreen.hide();
+        setChoiceKnown(true);
+        setPictureShown(true);
+      }, PICTURE_TIMEOUT_MS);
       return () => clearTimeout(timer);
     }
     let animation: Animated.CompositeAnimation;
@@ -198,7 +223,7 @@ function LaunchScreen() {
       clearTimeout(timer);
       animation.stop();
     };
-  }, [closing, pictureShown]);
+  }, [choiceKnown, closing, pictureShown, skips]);
 
   // Before paint, so neither picture can report before the listeners below exist.
   useLayoutEffect(() => {
