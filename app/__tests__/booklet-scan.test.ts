@@ -1,6 +1,6 @@
 import {
   bookletSpread, bookletTurns, bookletPage, cornerBounds, cornerTurns, nearestCorner, passGrids, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, renumberPage,
-  passSpread, scanPages, selectedStamps, turnPoints, validCorners, validPass, type Capture, type PhotoPixels,
+  movePage, passSpread, pageInk, scanPages, selectedStamps, turnPoints, unassignedStamps, untouchedFinds, validCorners, validPass, type Capture, type PhotoPixels,
 } from '@/lib/booklet-scan';
 
 // An opened booklet on a dark cloth, covering only the middle of the photo:
@@ -154,6 +154,44 @@ test('moves a scanned page with the other side of its photo and the photos count
   expect(renumberPage(batch, pages, pages[0], 217).pages.map(item => item.first)).toEqual([25, 109]);
 });
 
+test('counts stamps without a place only where the photo tells', () => {
+  const upright = bookletPhoto();
+  const index = indexBookletStamps([5, 24, 221].map(n => ({ ID: String(n), number: String(n), name: 'Test' })));
+  const special: Capture = { uri: 'photo', first: '217', spread: true, special: true, numbered: true };
+  const pages = scanPages(special, upright, 'photo');
+  // Both sides of a spread for special stamps count, and never as a regular number.
+  expect(pages.map(page => page.ink.flatMap((ink, i) => ink ? [i] : []))).toEqual([[4], [11]]);
+  expect(unassignedStamps(pages, index)).toBe(2);
+  expect(selectedStamps(pages, index, [])).toEqual([]);
+  expect(nextFirst([special])).toBe('217');
+  // A number the app does not know counts once, even if its page was photographed twice.
+  const regular = scanPages({ uri: 'photo', first: '25', spread: true }, upright, 'photo');
+  expect(unassignedStamps([...regular, ...regular], index)).toBe(2);
+  expect(unassignedStamps(scanPages({ uri: 'photo', first: '1', spread: true }, upright, 'photo'), index)).toBe(0);
+  // Behind the last number printed text could pass for a stamp, so field 12 stays open.
+  const last = pageInk(upright, pages[1].corners, 217);
+  expect(last.ink).toEqual(Array(12).fill(false));
+  expect(last.found[11]).toBe(true);
+});
+
+test('keeps fields changed by hand and everything found when a page changes its kind or number', () => {
+  const batch: Capture[] = [{ uri: 'a', first: '217', spread: false }, { uri: 'b', first: '25', spread: false }];
+  const found = Array.from({ length: 12 }, (_, i) => i !== 1);
+  const pages = batch.map(source => movePage({ source, uri: source.uri, aspect: 1, first: Number(source.first), corners: [], ink: found, found }, source, Number(source.first)));
+  // Nothing behind 222 counts; then the first field is switched off and field 8 on by hand.
+  expect(pages[0].ink.flatMap((ink, i) => ink ? [i] : [])).toEqual([0, 2, 3, 4, 5]);
+  const edited = { ...pages[0], ink: pages[0].ink.map((ink, i) => i === 7 || (i > 0 && ink)), edited: found.map((_, i) => i === 0 || i === 7) };
+  const marked = renumberPage(batch, [edited, pages[1]], edited, 217, true);
+  expect(marked.batch).toMatchObject([{ first: '217', special: true, numbered: true }, { first: '25' }]);
+  expect(marked.pages[0].ink.flatMap((ink, i) => ink ? [i] : [])).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  // Back on a numbered page the hidden fields follow the limit again, the changed ones stay.
+  const back = renumberPage(marked.batch, marked.pages, marked.pages[0], 217);
+  expect(back.batch[0]).toMatchObject({ first: '217', special: false });
+  expect(back.pages[0].ink.flatMap((ink, i) => ink ? [i] : [])).toEqual([2, 3, 4, 5, 7]);
+  // A page wrongly guessed as the last one gets back all it lost.
+  expect(renumberPage(batch, pages, pages[0], 205).pages[0].ink).toEqual(found);
+});
+
 test('keeps duplicates, visited stamps and successful partial writes out of a retry', () => {
   const [page] = scanPages(capture, blank, 'photo');
   page.ink.fill(true);
@@ -275,4 +313,12 @@ test('grabs the nearest corner, lays out the fields of marked corners and crops 
   expect(bounds.width).toBeCloseTo(0.8);
   expect(bounds.height).toBeCloseTo(0.5);
   expect(cornerBounds([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }])).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+});
+
+test('points to fields behind the last number that look stamped until the user decides', () => {
+  const found = Array.from({ length: 12 }, (_, i) => i === 0 || i === 7);
+  const page = { source: { uri: '', first: '217', spread: false }, uri: '', aspect: 1, first: 217, corners: [], found, ink: found.map((_, i) => i === 0) };
+  expect(untouchedFinds(page)).toBe(1);
+  expect(untouchedFinds({ ...page, edited: found.map((_, i) => i === 7) })).toBe(0);
+  expect(untouchedFinds({ ...page, source: { ...page.source, special: true } })).toBe(0);
 });

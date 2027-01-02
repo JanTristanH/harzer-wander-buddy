@@ -126,7 +126,8 @@ export function BookletNumberGrid({ stamps, visits, header, day, disabled, onDay
         )}
         style={styles.fill}
       />
-      {choosingDay ? <DayDialog day={day} onCancel={() => setChoosingDay(false)} onSave={(next) => { setChoosingDay(false); onDayChange(next); }} /> : null}
+      {choosingDay ? <DayDialog body="Gilt für alle Stempel, die du ab jetzt in dieser Übersicht setzt. Vorhandene behalten ihr Datum."
+        day={day} title="Datum für neue Stempel" onCancel={() => setChoosingDay(false)} onSave={(next) => { setChoosingDay(false); onDayChange(next); }} /> : null}
     </>
   );
 }
@@ -171,7 +172,10 @@ const SpecialRow = memo(function SpecialRow({ field, disabled, onPress }: FieldP
   );
 }, sameField);
 
-function DayDialog({ day, onCancel, onSave }: { day: Date | null; onCancel: () => void; onSave: (day: Date | null) => void }) {
+/** Asks for the day of new stamps; null stands for today. */
+export function DayDialog({ title, body, day, onCancel, onSave }: {
+  title: string; body: string; day: Date | null; onCancel: () => void; onSave: (day: Date | null) => void;
+}) {
   const styles = useStyles();
   const [value, setValue] = useState<Date | null>(() => day ?? new Date());
   return (
@@ -180,8 +184,8 @@ function DayDialog({ day, onCancel, onSave }: { day: Date | null; onCancel: () =
         <DialogBackdrop />
         <DialogCard accessibilityViewIsModal style={styles.dialog}>
           <ScrollView contentContainerStyle={styles.dialogContent} keyboardShouldPersistTaps="handled">
-            <Text accessibilityRole="header" style={styles.dialogTitle}>Datum für neue Stempel</Text>
-            <Text style={styles.body}>Gilt für alle Stempel, die du ab jetzt in dieser Übersicht setzt. Vorhandene behalten ihr Datum.</Text>
+            <Text accessibilityRole="header" style={styles.dialogTitle}>{title}</Text>
+            <Text style={styles.body}>{body}</Text>
             <VisitDayField value={value} onChange={setValue} />
             <View style={styles.actions}>
               <PageButton label="Abbrechen" onPress={onCancel} style={styles.action} variant="secondary" />

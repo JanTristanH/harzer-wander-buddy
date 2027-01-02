@@ -1,4 +1,4 @@
-import { planRedate, redateVisits } from '@/lib/redate-visits';
+import { planRedate, redateVisits, visitNoon } from '@/lib/redate-visits';
 
 it('plans only places with a single visit and counts the rest', () => {
   expect(planRedate(new Map([
@@ -10,6 +10,16 @@ it('plans only places with a single visit and counts the rest', () => {
     visits: [{ id: 'one', visitedAt: '2025-01-01T10:00:00Z' }, { id: 'old', visitedAt: '2020-01-01T10:00:00Z' }],
     unvisitedCount: 1, repeatedCount: 1,
   });
+});
+
+it('puts a chosen day at local noon, so summer time and other time zones keep the day', () => {
+  for (const day of [new Date(2026, 2, 29), new Date(2026, 9, 25, 23, 59), new Date(2024, 1, 29)]) {
+    const saved = new Date(visitNoon(day));
+    expect(saved.toDateString()).toBe(day.toDateString());
+    expect(saved.getHours()).toBe(12);
+  }
+  const now = new Date(2026, 5, 1, 8);
+  expect(visitNoon(now, now)).toBe(now.toISOString());
 });
 
 it('keeps the time of day, skips unchanged days and never moves a visit into the future', () => {
