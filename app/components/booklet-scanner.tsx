@@ -10,7 +10,10 @@ import * as Crypto from 'expo-crypto';
 import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
 import { BookletCamera, clearCameraPhotos, deleteCameraPhoto, type CameraPhoto } from '@/components/booklet-camera';
 import { announce, BookletScanProgress, type ScanState } from '@/components/booklet-scan-progress';
+import { DayDialog } from '@/components/booklet-number-grid';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
+import { ScanDatesDialog } from '@/components/scan-dates-dialog';
+import { SpecialStampPicker } from '@/components/special-stamp-picker';
 import { StampSelectionCelebration } from '@/components/stamp-selection-feedback';
 import { StampingSuccessCard, useOpenBadges } from '@/components/stamping-success-card';
 import { DialogCard } from '@/components/ui/motion';
@@ -21,10 +24,12 @@ import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { publishStampingSuccess, type StampingFeedback } from '@/lib/stamping-feedback';
 import { createStampings, fetchStampingFeedback, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
 import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } from '@/lib/queries';
+import { formatVisitDay, visitNoon } from '@/lib/redate-visits';
+import { isSpecialStamp } from '@/lib/stamp-catalog';
 import {
-  bookletPage, bookletSpread, columns, detectInk, gridLines, indexBookletStamps, nearestCorner, nextFirst,
-  pageProjection, pageStarts, passGrids, passSpread, renumberPage, rows,
-  scanPages, selectedStamps, turnPoints, validCorners, updateCapture, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
+  bookletPage, bookletSpread, columns, gridLines, indexBookletStamps, nearestCorner, nextFirst,
+  pageInk, pageProjection, pageStarts, passGrids, passSpread, renumberPage, rows,
+  scanPages, selectedStamps, turnPoints, unassignedStamps, validCorners, updateCapture, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
 
 function Action({ label, onPress, disabled, secondary }: {
@@ -122,16 +127,18 @@ const countInk = (pages: ScanPage[]) => pages.reduce((sum, page) => sum + page.i
 type ScanRun = { batch: Capture[]; pages: ScanPage[]; kept: ScanPage[]; stopped: boolean };
 
 const pageRange = (first: number) => `${first}–${Math.min(222, first + 11)}`;
+const pageName = (page: ScanPage) => page.source.special ? 'Sonderstempel' : `Nr. ${pageRange(page.first)}`;
 
 function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
   page: ScanPage; stamps: ReadonlyMap<number, Stampbox>; saved: string[]; onChange: (ink: boolean[]) => void;
-  onPageChange: (first: number) => void;
+  /** `special` for a page without numbers. */
+  onPageChange: (first: number, special?: boolean) => void;
 }) {
   const colors = useTheme();
   const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
   // A number that was not read is only a guess, so the page has to be chosen first.
-  const { numbered } = page.source;
+  const { numbered, special } = page.source;
   const choosing = expanded || !numbered;
   // The grid takes the height left on the screen, so a correct page needs no scrolling.
   const [space, setSpace] = useState<{ width: number; height: number }>();
@@ -140,25 +147,29 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
   // The right side of a spread cannot be the first page of the booklet.
   const starts = pageStarts.filter(first => first >= page.first - Number(page.source.first) + 1);
   const project = pageProjection(page.corners);
-  const fields = bookletPage(stamps, page.first);
+  const fields = special ? page.ink.map(() => undefined) : bookletPage(stamps, page.first);
   return <>
     <View style={[styles.header, styles.wrap]}>
-      <Text style={styles.label}>{numbered ? '' : 'Vermutlich '}Nr. {pageRange(page.first)}</Text>
+      <Text style={styles.label}>{numbered ? '' : 'Vermutlich '}{pageName(page)}</Text>
       {numbered && <Pressable accessibilityRole="button" accessibilityLabel="Andere Seite wählen" accessibilityState={{ expanded: choosing }}
         onPress={() => setExpanded(!expanded)} style={styles.expand}>
         <Text style={styles.link}>Seite ändern</Text>
         <IconSwap name={choosing ? 'chevron-up' : 'chevron-down'} size={18} color={colors.ink('#315b43')} />
       </Pressable>}
       {[true, false].map(value => <Pressable key={String(value)} accessibilityRole="button"
-        onPress={() => onChange(page.ink.map(() => value))}>
+        onPress={() => onChange(page.ink.map((ink, i) => value && !special && page.first + i > 222 ? ink : value))}>
         <Text style={styles.link}>{value ? 'Alle' : 'Keine'}</Text>
       </Pressable>)}
     </View>
     {choosing && <>
       <Text style={styles.copy}>Welche Nummern stehen auf dieser Seite? Deine Auswahl bleibt auf den Feldern.</Text>
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: !!special }} style={[styles.start, styles.startSpecial, special && styles.startActive]}
+        onPress={() => { setExpanded(false); if (!special) onPageChange(page.first, true); }}>
+        <Text style={styles.startLabel}>Keine Nummern: Seite mit Sonderstempeln</Text>
+      </Pressable>
       <View style={styles.starts}>
         {starts.map(first => {
-          const chosen = !!numbered && first === page.first;
+          const chosen = !!numbered && !special && first === page.first;
           return <Pressable key={first} accessibilityRole="button" accessibilityLabel={`Nr. ${pageRange(first)}`}
             accessibilityState={{ selected: chosen }} style={[styles.start, chosen && styles.startActive]}
             onPress={() => { setExpanded(false); if (!chosen) onPageChange(first); }}>
@@ -172,22 +183,22 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
       <View style={[styles.grid, width ? { width } : styles.unmeasured]}>
         {fields.map((s, i) => {
           const known = s && (s.hasVisited || saved.includes(s.ID));
-          const active = s && !known && page.ink[i];
+          const active = !known && page.ink[i];
           const u = (i % columns + 0.5) / columns;
           const v = (Math.floor(i / columns) + 0.5) / rows;
           const center = project(u, v);
           const dx = project(u + 0.5 / columns, v).x - project(u - 0.5 / columns, v).x;
           const dy = project(u, v + 0.5 / rows).y - project(u, v - 0.5 / rows).y;
           return <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: !!active }}
-            accessibilityLabel={s ? `${s.number} ${s.name}${known ? ', schon da' : ''}` : 'Nicht verfügbar'}
-            disabled={!s || known} style={styles.field}
+            accessibilityLabel={s ? `${s.number} ${s.name}${known ? ', schon da' : ''}` : `Feld ${i + 1} ohne Zuordnung`}
+            disabled={known} style={styles.field}
             onPress={() => onChange(page.ink.map((value, j) => i === j ? !value : value))}>
-            {s && <Image source={{ uri: page.uri }} resizeMode="stretch" style={{
+            <Image source={{ uri: page.uri }} resizeMode="stretch" style={{
               position: 'absolute', width: `${100 / dx}%`, height: `${100 / dy}%`,
               left: `${50 - center.x * 100 / dx}%`, top: `${50 - center.y * 100 / dy}%`,
-            }} />}
+            }} />
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, active && styles.active, known && styles.known]} />
-            <Text style={[styles.tag, active && styles.checked]}>{s ? `${active ? '✓ ' : ''}${s.number}${known ? ' · Schon da' : ''}` : '–'}</Text>
+            <Text style={[styles.tag, active && styles.checked]}>{s ? `${active ? '✓ ' : ''}${s.number}${known ? ' · Schon da' : ''}` : active ? '✓ Stempel' : '–'}</Text>
           </Pressable>;
         })}
       </View>
@@ -284,7 +295,18 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   }, []);
   const page = pages[index];
   const stamps = useMemo(() => indexBookletStamps(data?.stamps ?? []), [data?.stamps]);
-  const selected = selectedStamps(pages, stamps, saved);
+  const regular = selectedStamps(pages, stamps, saved);
+  // Special stamps cannot be told from the photo, so they are chosen from the list.
+  const [specialIds, setSpecialIds] = useState<string[]>([]);
+  const specials = useMemo(() => (data?.stamps ?? []).filter(stamp => isSpecialStamp(stamp) && !stamp.hasVisited && !saved.includes(stamp.ID))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de')), [data?.stamps, saved]);
+  const chosenSpecials = specials.filter(stamp => specialIds.includes(stamp.ID));
+  const unassigned = Math.max(0, unassignedStamps(pages, stamps) - chosenSpecials.length);
+  const selected = [...regular, ...chosenSpecials];
+  // Days chosen by hand, by stamp. All others get the time of saving.
+  const [days, setDays] = useState<ReadonlyMap<string, Date>>(new Map());
+  const dated = selected.filter(stamp => days.has(stamp.ID)).length;
+  const [dialog, setDialog] = useState<'specials' | 'day' | 'days' | null>(null);
   // Pages with a guessed number must be chosen before anything can be saved.
   const guessed = !!page && !page.source.numbered;
 
@@ -375,7 +397,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
         run.pages.push(...scanned);
         const { numbered } = scanned[0].source;
         finished.push({ number, found: countInk(scanned), range: numbered
-          ? `Nr. ${scanned[0].first}–${Math.min(222, scanned[scanned.length - 1].first + 11)}` : undefined });
+          ? scanned[0].source.special ? 'Sonderstempel' : `Nr. ${scanned[0].first}–${Math.min(222, scanned[scanned.length - 1].first + 11)}` : undefined });
       } catch {
         if (run.stopped) return;
         failed.push(i);
@@ -461,8 +483,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     setPages(items => items.map((item, i) => i === index ? { ...item, ...changes } : item));
   }
 
-  function changePage(first: number) {
-    const next = renumberPage(batch, pages, page, first);
+  function changePage(first: number, special?: boolean) {
+    const next = renumberPage(batch, pages, page, first, special);
     if (next.pages.length !== pages.length) {
       void analyze(next.batch, next.pages, index);
       return;
@@ -479,7 +501,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     setBusy('Seite ausrichten …');
     try {
       const photo = await readPhoto(page.uri);
-      updatePage({ corners, ink: detectInk(photo.pixels, corners) });
+      updatePage({ corners, ink: pageInk(photo.pixels, corners, page.first, page.source.special) });
       if (photo.uri.startsWith('blob:')) URL.revokeObjectURL(photo.uri);
       setPoints(null);
       setMessage('');
@@ -575,6 +597,17 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     }
   }
 
+  function redate(ids: string[], day: Date | null) {
+    setDays(current => {
+      const next = new Map(current);
+      for (const id of ids) {
+        if (day) next.set(id, day);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
+
   async function save() {
     setBusy('Stempel prüfen …');
     setMessage('');
@@ -583,15 +616,19 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       const fresh = await refetch({ throwOnError: true });
       if (!fresh.data) throw new Error();
       const available = indexBookletStamps(fresh.data.stamps);
+      const byId = new Map(fresh.data.stamps.map(stamp => [stamp.ID, stamp]));
       pending = selected.filter(stamp => {
-        const match = available.get(Number(stamp.number));
+        const match = isSpecialStamp(stamp) ? byId.get(stamp.ID) : available.get(Number(stamp.number));
         if (match?.hasVisited) return false;
         if (match?.ID !== stamp.ID) throw new Error();
         return true;
       });
       if (pending.length) {
         setBusy(`${pending.length} Stempel speichern …`);
-        const visits = pending.map(stamp => ({ id: visitId(stamp.ID), stampId: stamp.ID, ...(booklet && { bookletId: booklet.ID }) }));
+        const visits = pending.map(stamp => {
+          const day = days.get(stamp.ID);
+          return { id: visitId(stamp.ID), stampId: stamp.ID, ...(booklet && { bookletId: booklet.ID }), ...(day && { visitedAt: visitNoon(day) }) };
+        });
         // The server ignores IDs it did not save, so a lost response or a failed attempt is safe here.
         if (owner) unreported.current = { owner, visitIds: [...visitIds.current.values()] };
         await request(token => createStampings(token, visits));
@@ -643,6 +680,10 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <ActivityIndicator color={colors.buddy.accent} />
           <Text accessibilityLiveRegion="polite" style={styles.label}>{busy}</Text>
         </View> : collecting ? <>
+          {!batch.length && <View style={styles.summary}>
+            <Text style={styles.label}>Sonderstempel trägst du selbst ein</Text>
+            <Text style={styles.copy}>Automatisch erkennen wir nur die Stempel 1 bis 222. Welcher Sonderstempel im Heft ist, können wir auf dem Foto nicht erkennen. Du wählst sie vor dem Speichern aus einer Liste.</Text>
+          </View>}
           <Text style={styles.copy}>Fotografiere nacheinander einzelne Seiten im Hochformat oder Doppelseiten im Querformat. Fülle das Bild möglichst gerade aus.</Text>
           <Action label={batch.length ? 'Weitere Fotos aufnehmen' : 'Fotos aufnehmen'} secondary={batch.length > 0}
             onPress={() => capture(Platform.OS === 'web' ? 'system' : 'camera')} />
@@ -685,18 +726,37 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label="Neu beginnen" secondary disabled={!points.length} onPress={() => setPoints([])} />
           <Action label="Abbrechen" secondary onPress={() => { setPoints(null); setMessage(''); }} />
         </> : page ? <>
-          <Text style={styles.copy}>{page.source.numbered ? 'Stimmt alles? Tippe auf Felder zum Ändern.'
-            : 'Die Nummern waren im Foto nicht lesbar. Wähle die passende Seite, dann geht es weiter.'}</Text>
+          <Text style={styles.copy}>{!page.source.numbered ? 'Die Nummern waren im Foto nicht lesbar. Wähle die passende Seite, dann geht es weiter.'
+            : page.source.special ? 'Stimmt die Anzahl? Tippe auf Felder zum Ändern. Welche Sonderstempel es sind, wählst du in der Übersicht.'
+              : `Stimmt alles? Tippe auf Felder zum Ändern.${page.first + 11 > 222 ? ' Felder ohne Nummer werten wir nicht aus. Tippe sie an, wenn dort ein Stempel ist.' : ''}`}</Text>
           <PageGrid key={index} page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} onPageChange={changePage} />
           <View style={styles.header}>
             <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
-            <Text style={[styles.hint, styles.count]}>{selected.length} neue Stempel im Stapel</Text>
+            <Text style={[styles.hint, styles.count]}>{page.source.special
+              ? `${unassignedStamps([page], stamps)} Stempel auf dieser Seite` : `${regular.length} neue Stempel im Stapel`}</Text>
           </View>
         </> : <>
           <Text style={styles.copy}>Prüfe die Zuordnung vor dem Speichern. Doppelte und bereits gesammelte Stempel werden übersprungen.</Text>
+          {selected.length > 0 && <View style={styles.summary}>
+            <Text style={styles.label}>Datum</Text>
+            <Text style={styles.copy}>{!dated ? 'Alle neuen Stempel bekommen das heutige Datum. Steht im Heft ein anderes, ändere es hier.'
+              : dated === selected.length ? 'Alle neuen Stempel haben ein eigenes Datum.'
+                : `${dated} Stempel mit eigenem Datum, ${selected.length - dated} mit dem heutigen.`}</Text>
+            <Action label={selected.length === 1 ? 'Datum ändern' : 'Datum für alle ändern'} secondary onPress={() => setDialog('day')} />
+            {selected.length > 1 && <Action label="Datum für einzelne ändern" secondary onPress={() => setDialog('days')} />}
+          </View>}
+          {(specials.length > 0 || unassigned > 0) && <View style={styles.summary}>
+            <Text style={styles.label}>Sonderstempel</Text>
+            <Text style={styles.copy}>{unassigned > 0
+              ? `${unassigned === 1 ? '1 weiterer Stempel' : `${unassigned} weitere Stempel`} erkannt, aber nicht zugeordnet.${specials.length ? ' Wähle aus, welche es sind.' : ' In der App fehlt gerade ein passender Sonderstempel.'}`
+              : chosenSpecials.length ? 'Von dir ausgewählt:' : 'Hast du auch Sonderstempel im Heft? Wir erkennen sie nicht automatisch, du kannst sie hier auswählen.'}</Text>
+            {chosenSpecials.length > 0 && <StampList items={chosenSpecials} days={days} />}
+            {specials.length > 0 && <Action label={chosenSpecials.length ? 'Sonderstempel ändern' : 'Sonderstempel auswählen'} secondary onPress={() => setDialog('specials')} />}
+          </View>}
           {pages.map((item, i) => <Pressable key={i} accessibilityRole="button" onPress={() => { go(i); setEditing(true); }} style={styles.summary}>
-            <Text style={styles.label}>Seite {i + 1} · Nr. {item.first}–{Math.min(222, item.first + 11)}</Text>
-            <StampList items={selectedStamps([item], stamps, saved)} />
+            <Text style={styles.label}>Seite {i + 1} · {pageName(item)}</Text>
+            {item.source.special ? <Text style={styles.copy}>{unassignedStamps([item], stamps)} Stempel ohne Zuordnung</Text>
+              : <StampList items={selectedStamps([item], stamps, saved)} days={days} />}
             <Text style={styles.link}>Auswahl ändern</Text>
           </Pressable>)}
           {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
@@ -709,10 +769,17 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
             <View style={styles.grow}>
               {page ? <Action label={editing || index + 1 === pages.length ? 'Zur Übersicht' : 'Nächste Seite'} disabled={guessed}
                 onPress={() => { if (editing || index + 1 === pages.length) finishReview(); else go(index + 1); }} /> :
-                <Action label={`${selected.length} mit heutigem Datum speichern`} disabled={!canPerformWrites || !selected.length} onPress={() => { void save(); }} />}
+                <Action label={dated ? `${selected.length} Stempel speichern` : `${selected.length} mit heutigem Datum speichern`} disabled={!canPerformWrites || !selected.length} onPress={() => { void save(); }} />}
             </View>
           </View>}
       </View>}
+      {dialog === 'specials' && <SpecialStampPicker stamps={specials} selected={chosenSpecials.map(stamp => stamp.ID)} expected={unassigned + chosenSpecials.length}
+        onCancel={() => setDialog(null)} onSave={ids => { setSpecialIds(ids); setDialog(null); }} />}
+      {dialog === 'day' && <DayDialog title="Datum ändern" day={commonDay(selected, days)}
+        body={selected.length === 1 ? 'Gilt für den neuen Stempel.' : `Gilt für alle ${selected.length} neuen Stempel.`}
+        onCancel={() => setDialog(null)} onSave={day => { redate(selected.map(stamp => stamp.ID), day); setDialog(null); }} />}
+      {dialog === 'days' && <ScanDatesDialog days={days} onChange={redate} onClose={() => setDialog(null)}
+        groups={dateGroups(pages, stamps, saved, chosenSpecials)} />}
       {cameraOpen && <BookletCamera photos={batch} onPhoto={photo => setBatch(items => addPhoto(items, photo))}
         onRemoveLast={() => removePhoto(batch.length - 1)}
         onClose={next => {
@@ -732,7 +799,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
             </View>
             <ZoomablePhoto key={batch[preview].uri} uri={batch[preview].uri} accessibilityLabel={`Foto ${preview + 1} in Großansicht`} />
             {!!message && <Text accessibilityLiveRegion="polite" style={styles.copy}>{message}</Text>}
-            <Text style={styles.label}>{batch[preview].spread ? 'Doppelseite' : 'Einzelseite'}{batch[preview].numbered && ` · Nr. ab ${batch[preview].first}`}</Text>
+            <Text style={styles.label}>{batch[preview].spread ? 'Doppelseite' : 'Einzelseite'}{batch[preview].special ? ' · Sonderstempel' : batch[preview].numbered && ` · Nr. ab ${batch[preview].first}`}</Text>
             <Text style={styles.hint}>Doppeltippen oder mit zwei Fingern vergrößern, dann verschieben.</Text>
             <Action label={busy || '↻ Drehen'} secondary disabled={!!busy} onPress={() => rotate(preview)} />
             <Action label="⌗ Ecken des Passes setzen" secondary disabled={!!busy}
@@ -800,13 +867,32 @@ function FinishedPage({ count, booklet, feedback, onCelebrated, onClose }: {
   </>;
 }
 
-function StampList({ items }: { items: Stampbox[] }) {
+/** The day all stamps share, null for today or different days. */
+function commonDay(stamps: Stampbox[], days: ReadonlyMap<string, Date>) {
+  const first = days.get(stamps[0]?.ID);
+  return first && stamps.every(stamp => days.get(stamp.ID)?.toDateString() === first.toDateString()) ? first : null;
+}
+
+/** New stamps by page, each one once, and the special stamps at the end. */
+function dateGroups(pages: ScanPage[], stamps: ReadonlyMap<number, Stampbox>, saved: string[], specials: Stampbox[]) {
+  const seen = new Set<string>();
+  const groups = pages.map((page, i) => ({
+    title: `Seite ${i + 1} · ${pageName(page)}`,
+    stamps: selectedStamps([page], stamps, saved).filter(stamp => !seen.has(stamp.ID) && seen.add(stamp.ID)),
+  }));
+  return [...groups, { title: 'Sonderstempel', stamps: specials }].filter(group => group.stamps.length);
+}
+
+function StampList({ items, days }: { items: Stampbox[]; days: ReadonlyMap<string, Date> }) {
   const styles = useStyles();
   if (!items.length) return <Text style={styles.copy}>Keine neuen Stempel</Text>;
   return <View>
     {items.map(s => <View key={s.ID} testID={`stamp-row-${s.ID}`} style={styles.row}>
       <Text style={styles.number}>{s.number}</Text>
-      <Text style={[styles.copy, styles.grow]}>{s.name}</Text>
+      <View style={styles.grow}>
+        <Text style={styles.copy}>{s.name}</Text>
+        {days.has(s.ID) && <Text style={styles.hint}>{formatVisitDay(days.get(s.ID)!)}</Text>}
+      </View>
     </View>)}
   </View>;
 }
@@ -843,6 +929,7 @@ const useStyles = themedStyles((colors) => ({
     minHeight: 48, width: '22.5%', borderRadius: 12, borderWidth: 1, borderColor: colors.buddy.inputBorderStrong,
     backgroundColor: colors.fill('#ffffff'), alignItems: 'center', justifyContent: 'center',
   },
+  startSpecial: { width: '100%', paddingHorizontal: 12, paddingVertical: 8 },
   startActive: { backgroundColor: colors.fill('#e2ecdf'), borderColor: colors.line('#165735'), borderWidth: 2 },
   startLabel: { color: colors.ink('#183d2b'), fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   review: { flexGrow: 1, paddingVertical: 12, gap: 8 },

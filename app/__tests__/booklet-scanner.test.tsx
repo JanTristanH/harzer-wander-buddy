@@ -4,7 +4,8 @@ import { BookletScanner } from '@/components/booklet-scanner';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
 
-const mockStamps = ['1', '2'].map(number => ({ ID: number, number, name: `Stempel ${number}` }));
+const mockStamps: { ID: string; number: string; name: string; hasVisited?: boolean }[] = ['1', '2'].map(number => ({ ID: number, number, name: `Stempel ${number}` }));
+const mockSpecials = ['Jungborn', 'Aholzwarte'].map(name => ({ ID: name, number: 'S', name }));
 const mockBookletVisits = [{ ID: 'visit', stamp_ID: '1' }];
 const mockRefetch = jest.fn();
 const mockCreate = jest.fn();
@@ -17,6 +18,10 @@ jest.mock('@/lib/auth', () => ({
   useAuth: () => ({ canPerformWrites: true, hasCompletedOnboarding: mockOnboarded }),
   useIdTokenClaims: () => ({ sub: 'alice' }),
 }));
+jest.mock('@/components/visit-day-field', () => {
+  const { Text } = jest.requireActual('react-native');
+  return { VisitDayField: ({ onChange }: { onChange: (day: Date) => void }) => <Text onPress={() => onChange(new Date(2026, 2, 29))}>29. März wählen</Text> };
+});
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/lib/queries', () => ({
   useStampsOverviewQuery: () => ({ data: { stamps: mockStamps }, refetch: mockRefetch }),
@@ -93,6 +98,7 @@ async function review(booklet?: { ID: string; name: string }) {
 }
 
 beforeEach(() => {
+  mockStamps.splice(2);
   jest.mocked(triggerHaptic).mockClear();
   mockRefetch.mockReset().mockResolvedValue({ data: { stamps: mockStamps } });
   mockCreate.mockReset().mockResolvedValue({});
@@ -367,6 +373,63 @@ test('saves into the opened booklet and skips only stamps already in it', async 
   expect(await screen.findByText('1 neuer Stempel wurde gespeichert.')).toBeTruthy();
   expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: '2', bookletId: 'second' }]);
   expect(screen.getByText('Zum Heft')).toBeTruthy();
+});
+
+test('leaves special stamps to the user, counts them on their page and saves the chosen ones', async () => {
+  mockStamps.push(...mockSpecials, { ID: 'old', number: 'S', name: 'Schon da', hasVisited: true });
+  mockNumbers = [null];
+  await render(<BookletScanner onClose={jest.fn()} />);
+  expect(screen.getByText('Sonderstempel trägst du selbst ein')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('Keine Nummern: Seite mit Sonderstempeln'));
+  await fireEvent.press(await screen.findByLabelText('Feld 1 ohne Zuordnung'));
+  await fireEvent.press(screen.getByLabelText('Feld 5 ohne Zuordnung'));
+  expect(screen.getByText('2 Stempel auf dieser Seite')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  expect(screen.getByText(/^2 weitere Stempel erkannt, aber nicht zugeordnet/)).toBeTruthy();
+  await fireEvent.press(screen.getByText('Sonderstempel auswählen'));
+  expect(screen.queryByText('Schon da')).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Sonderstempel suchen'), 'jung');
+  expect(screen.queryByText('Aholzwarte')).toBeNull();
+  await fireEvent.press(screen.getByText('Jungborn'));
+  await fireEvent.press(screen.getByText('1 Sonderstempel übernehmen'));
+  expect(screen.getByText(/^1 weiterer Stempel erkannt, aber nicht zugeordnet/)).toBeTruthy();
+  await fireEvent.press(screen.getByText('1 mit heutigem Datum speichern'));
+  expect(await screen.findByText('1 neuer Stempel wurde gespeichert.')).toBeTruthy();
+  expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: 'Jungborn' }]);
+});
+
+test('changes the day of some or all new stamps before saving', async () => {
+  await review();
+  await fireEvent.press(screen.getByText('Datum für einzelne ändern'));
+  await fireEvent.press(screen.getByText('2 · Stempel 2'));
+  await fireEvent.press(screen.getByText('Datum für 1 Stempel ändern'));
+  await fireEvent.press(screen.getByText('29. März wählen'));
+  await fireEvent.press(screen.getByText('Übernehmen'));
+  expect(screen.getByLabelText('2 · Stempel 2, 29. März 2026')).toBeTruthy();
+  expect(screen.getByLabelText('1 · Stempel 1, Heute')).toBeTruthy();
+  await fireEvent.press(screen.getAllByText('Fertig').at(-1)!);
+  expect(screen.getByText('1 Stempel mit eigenem Datum, 1 mit dem heutigen.')).toBeTruthy();
+  await fireEvent.press(screen.getByText('2 Stempel speichern'));
+  await screen.findByText('2 neue Stempel wurden gespeichert.');
+  const noon = new Date(2026, 2, 29, 12).toISOString();
+  expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: '1' }, { id: 'visit-2', stampId: '2', visitedAt: noon }]);
+});
+
+test('gives all new stamps the same day, special ones included', async () => {
+  mockStamps.push(...mockSpecials);
+  await review();
+  await fireEvent.press(screen.getByText('Sonderstempel auswählen'));
+  await fireEvent.press(screen.getByText('Aholzwarte'));
+  await fireEvent.press(screen.getByText('1 Sonderstempel übernehmen'));
+  await fireEvent.press(screen.getByText('Datum für alle ändern'));
+  await fireEvent.press(screen.getByText('29. März wählen'));
+  await fireEvent.press(screen.getByText('Übernehmen'));
+  await fireEvent.press(screen.getByText('3 Stempel speichern'));
+  await screen.findByText('3 neue Stempel wurden gespeichert.');
+  const noon = new Date(2026, 2, 29, 12).toISOString();
+  expect(mockCreate.mock.calls[0][1].map((visit: { visitedAt?: string }) => visit.visitedAt)).toEqual([noon, noon, noon]);
 });
 
 function gate() {

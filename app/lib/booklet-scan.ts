@@ -3,6 +3,8 @@ import { isSpecialStamp } from './stamp-catalog';
 
 export const columns = 3;
 export const rows = 4;
+// The regular stamps are numbered 1 to 222.
+const lastNumber = 222;
 
 export type Point = { x: number; y: number };
 export type PhotoPixels = { data: Uint8Array; width: number; height: number };
@@ -424,21 +426,30 @@ export function cornerBounds(points: Point[], margin = 0.015) {
 // `auto` marks a page count still derived from the photo, not chosen by hand.
 // `upright` marks a photo turned by hand, `corners` the pass corners marked by hand.
 // `numbered` marks a first number entered by hand or read from the photo, not just counted on.
+// `special` marks pages for special stamps, chosen by hand: their fields have no number, and `first`
+// only keeps the place in the count.
 export type Capture = {
   uri: string; first: string; spread: boolean; auto?: boolean; upright?: boolean; aspect?: number; corners?: Point[];
-  numbered?: boolean;
+  numbered?: boolean; special?: boolean;
 };
 export type ScanPage = { source: Capture; uri: string; aspect: number; first: number; corners: Point[]; ink: boolean[] };
 
 export function nextFirst(batch: Capture[]) {
   const last = batch[batch.length - 1];
   if (!last) return '1';
+  if (last.special) return last.first;
   const next = Number(last.first) + (last.spread ? 24 : 12);
   return /^\d{1,3}$/.test(last.first) && Number(last.first) > 0 && next <= 222 ? String(next) : '';
 }
 
 // A spread at the end of the booklet has no numbered fields on its right side.
-const photoSides = (photo: Capture) => photo.spread && Number(photo.first) + 12 <= 222 ? 2 : 1;
+const photoSides = (photo: Capture) => photo.spread && (photo.special || Number(photo.first) + 12 <= lastNumber) ? 2 : 1;
+
+// Ink in the fields of a page. What is printed behind the last number is unknown, and printed text
+// looks like a stamp there, so those fields are left to the user.
+export function pageInk(pixels: PhotoPixels, corners: Point[], first: number, special?: boolean) {
+  return detectInk(pixels, corners).map((ink, i) => ink && (!!special || first + i <= lastNumber));
+}
 
 // `marked` are the pass corners on the upright photo, when marked by hand.
 export function scanPages(photo: Capture, pixels: PhotoPixels, uri: string, marked?: Point[]): ScanPage[] {
@@ -447,13 +458,15 @@ export function scanPages(photo: Capture, pixels: PhotoPixels, uri: string, mark
     : bookletCorners(pixels, photo.spread ? 2 : 1);
   return Array.from({ length: photoSides(photo) }, (_, side) => {
     const corners = found?.[side] ?? (photo.spread ? spreadCorners(pixels, side) : defaultCorners(0, 1));
-    return { source: photo, uri, aspect: pixels.width / pixels.height, first: first + side * 12, corners, ink: detectInk(pixels, corners) };
+    return { source: photo, uri, aspect: pixels.width / pixels.height, first: first + side * 12, corners,
+      ink: pageInk(pixels, corners, first + side * 12, photo.special) };
   });
 }
 
 export function selectedStamps(pages: ScanPage[], index: ReadonlyMap<number, Stampbox>, saved: string[]) {
   const selection = new Map<number, Stampbox>();
   for (const page of pages) {
+    if (page.source.special) continue;
     for (let i = 0; i < rows * columns; i++) {
       if (!page.ink[i]) continue;
       const number = page.first + i;
@@ -462,6 +475,21 @@ export function selectedStamps(pages: ScanPage[], index: ReadonlyMap<number, Sta
     }
   }
   return [...selection.values()];
+}
+
+// Stamps found in fields that belong to no location: on pages for special stamps, or at a number
+// the app does not know. A number photographed twice counts once.
+export function unassignedStamps(pages: ScanPage[], index: ReadonlyMap<number, Stampbox>) {
+  const numbers = new Set<number>();
+  let special = 0;
+  for (const page of pages) {
+    page.ink.forEach((ink, i) => {
+      if (!ink) return;
+      if (page.source.special) special++;
+      else if (!index.has(page.first + i)) numbers.add(page.first + i);
+    });
+  }
+  return special + numbers.size;
 }
 
 // Keep manually entered starts when the preceding page count changes.
@@ -488,17 +516,19 @@ export function updateCapture(batch: Capture[], index: number, patch: Partial<Ca
 
 // Gives a scanned page another first number. The other side of its photo and following photos
 // that were counted on from it move along, with the fields chosen so far. Pages of a photo that
-// gains or loses a side are left out, so the photo is read again.
-export function renumberPage(batch: Capture[], pages: ScanPage[], page: ScanPage, first: number) {
+// gains or loses a side are left out, so the photo is read again, as are those of a photo that
+// becomes a page for special stamps or stops being one.
+export function renumberPage(batch: Capture[], pages: ScanPage[], page: ScanPage, first: number, special = false) {
   const index = batch.indexOf(page.source);
-  const next = updateCapture(batch, index, { first: String(Number(page.source.first) + first - page.first), numbered: true });
+  const next = updateCapture(batch, index, { first: String(Number(page.source.first) + first - page.first), numbered: true, special });
   return {
     batch: next,
     pages: pages.flatMap(item => {
       const source = next[batch.indexOf(item.source)];
       if (source === item.source) return [item];
-      if (photoSides(source) !== photoSides(item.source)) return [];
-      return [{ ...item, source, first: item.first + Number(source.first) - Number(item.source.first) }];
+      if (photoSides(source) !== photoSides(item.source) || !!source.special !== !!item.source.special) return [];
+      const start = item.first + Number(source.first) - Number(item.source.first);
+      return [{ ...item, source, first: start, ink: source.special ? item.ink : item.ink.map((ink, i) => ink && start + i <= lastNumber) }];
     }),
   };
 }

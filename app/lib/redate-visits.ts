@@ -28,6 +28,12 @@ export function redateVisits(visits: RedatePlan['visits'], day: Date) {
   });
 }
 
+/** Visit time of a past day whose time of day is unknown. Noon keeps the day in other time zones, too. */
+export function visitNoon(day: Date, now = new Date()) {
+  const noon = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12);
+  return new Date(Math.min(noon.getTime(), now.getTime())).toISOString();
+}
+
 export function formatVisitDay(date: Date) {
   return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 }
