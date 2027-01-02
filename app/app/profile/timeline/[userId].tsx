@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused } from 'expo-router/react-navigation';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -27,7 +28,7 @@ import { BackButton, BuddyBackdrop, PageButton } from '@/components/page-shell';
 import { RedateVisitsDialog } from '@/components/redate-visits-dialog';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { TimelineVisitRow } from '@/components/timeline-visit-row';
-import { HttpStatusError, updateStampingDates, type ProfileOverviewData } from '@/lib/api';
+import { HttpStatusError, updateStampingDates, type ProfileOverviewData, type ProfileVisitEntry } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { showMessage } from '@/lib/confirm-action';
 import { triggerHaptic } from '@/lib/haptics-preferences';
@@ -45,6 +46,10 @@ type TimelineClaims = {
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
 const FAST_SCROLLER_PREVIEW_HEIGHT = 44;
+
+function toRedateVisits(visits: readonly ProfileVisitEntry[]): RedatePlan['visits'] {
+  return visits.map(({ id, visitedAt }) => ({ id, visitedAt: visitedAt || new Date().toISOString() }));
+}
 
 /** The batch is atomic, so a refusal leaves every visit unchanged. Only a lost answer leaves the outcome open. */
 function describeRedateError(error: unknown) {
@@ -119,7 +124,9 @@ export default function ProfileTimelineScreen() {
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
-  const { entries: offlineVisits } = useOfflineVisits();
+  const { entries: offlineVisits, uploaded: uploadedVisits } = useOfflineVisits();
+  /** New dates the server has not confirmed yet. They cover every reload that still brings the old ones. */
+  const [unconfirmedDates, setUnconfirmedDates] = useState<RedatePlan['visits']>([]);
   const offlineUri = useOfflineStampResolver(isOffline);
   const isSelf = requestedUserId === 'self' || (Boolean(claims?.sub) && requestedUserId === claims?.sub);
   const selfProfileQuery = useProfileOverviewQuery();
@@ -134,8 +141,8 @@ export default function ProfileTimelineScreen() {
   const refetch = isSelf ? selfProfileQuery.refetch : userProfileQuery.refetch;
   const profileName = activeData?.name || 'Profil';
   const timelineEntries = useMemo(
-    () => trimTimelineEntries(activeData?.stampings ?? []),
-    [activeData?.stampings]
+    () => trimTimelineEntries(updateTimelineEntryDates(activeData?.stampings, unconfirmedDates)),
+    [activeData?.stampings, unconfirmedDates]
   );
   const groupedTimeline = useMemo(
     () => groupTimelineEntriesByDay(timelineEntries),
@@ -164,14 +171,19 @@ export default function ProfileTimelineScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
-  const mounted = useRef(true);
+  // False as well while another page lies on top of the history.
+  const isFocused = useIsFocused();
+  const visible = useRef(true);
   React.useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+    visible.current = isFocused;
+    return () => { visible.current = false; };
+  }, [isFocused]);
 
-  // Visits that wait for their upload are unknown to the server.
-  const pendingIds = useMemo(() => new Set(offlineVisits.map((entry) => entry.id)), [offlineVisits]);
+  // Visits that wait for their upload are unknown to the server, just uploaded ones are missing in the loaded data.
+  const pendingIds = useMemo(
+    () => new Set([...offlineVisits, ...(uploadedVisits ?? [])].map((entry) => entry.id)),
+    [offlineVisits, uploadedVisits]
+  );
   const selectableIds = useMemo(
     () => timelineEntries.filter((visit) => !pendingIds.has(visit.id)).map((visit) => visit.id),
     [pendingIds, timelineEntries]
@@ -227,9 +239,11 @@ export default function ProfileTimelineScreen() {
   // Shows the new dates at once and takes them back when the server does not confirm.
   const saveRedate = async (day: Date) => {
     if (!redatePlan || isSaving || !canPerformWrites) return;
-    const changes = redateVisits(redatePlan.visits, day);
+    // A reload may have changed or removed visits since the dialog opened.
+    const visits = toRedateVisits(selectedVisits);
+    const changes = redateVisits(visits, day);
     const changedIds = new Set(changes.map((change) => change.id));
-    const previous = redatePlan.visits.filter((visit) => changedIds.has(visit.id));
+    const previous = visits.filter((visit) => changedIds.has(visit.id));
     const previousSelection = selectedIds;
     const queryKey = queryKeys.profileOverview(claims?.sub);
     const showDates = (dates: RedatePlan['visits']) =>
@@ -239,8 +253,10 @@ export default function ProfileTimelineScreen() {
         return { ...current, stampings, latestVisits: stampings.slice(0, 3) };
       });
 
-    setIsSaving(true);
     setRedatePlan(null);
+    if (changes.length === 0) return;
+    setIsSaving(true);
+    setUnconfirmedDates(changes);
     cancelSelection();
     setJumpHint('');
     try {
@@ -250,22 +266,22 @@ export default function ProfileTimelineScreen() {
       void triggerHaptic('success');
       setSavedMessage(`${changes.length} ${changes.length === 1 ? 'Besuch' : 'Besuche'} auf den ${formatVisitDay(day)} umdatiert.`);
       await authorizedRequest((token) => updateStampingDates(token, changes));
+      // Once more, in case a reload brought the old dates back meanwhile.
+      showDates(changes);
     } catch (error) {
       showDates(previous);
       // The session ended: the app shows the login.
       if (error instanceof Error && error.name === 'UnauthorizedError') return;
       void triggerHaptic('error');
       const message = describeRedateError(error);
-      if (mounted.current) {
-        setSavedMessage('');
-        setSaveError(message);
-        setIsSelecting(true);
-        setSelectedIds((current) => current.size ? current : previousSelection);
-        if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
-      } else {
-        showMessage('Besuchsdatum nicht geändert', message);
-      }
+      setSavedMessage('');
+      setSaveError(message);
+      setIsSelecting(true);
+      setSelectedIds((current) => current.size ? current : previousSelection);
+      if (!visible.current) showMessage('Besuchsdatum ändern', message);
+      else if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
     } finally {
+      setUnconfirmedDates([]);
       setIsSaving(false);
     }
     // Also after a failure: a lost answer may hide a saved change.
@@ -731,6 +747,9 @@ export default function ProfileTimelineScreen() {
             <View style={styles.jumpCard}>
               <Text style={styles.jumpTitle}>Zu einem Datum springen</Text>
               <Pressable
+                accessibilityLabel={`Zu einem Datum springen: ${formatJumpDate(selectedDate)}`}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: groupedTimeline.length === 0, expanded: showDatePicker }}
                 disabled={groupedTimeline.length === 0}
                 onPress={() => setShowDatePicker((current) => !current)}
                 style={({ pressed }) => [
@@ -801,13 +820,11 @@ export default function ProfileTimelineScreen() {
               <Text style={styles.selectionHint}>Das Datum lässt sich nur mit Internetverbindung ändern.</Text>
             ) : null}
             <PageButton
+              accessibilityLabel={`${isSaving ? 'Wird gespeichert' : 'Datum ändern'}, ${selectedVisits.length} ausgewählt`}
               disabled={selectedVisits.length === 0 || !canPerformWrites || isSaving}
               icon="calendar"
               label={isSaving ? 'Wird gespeichert…' : 'Datum ändern'}
-              onPress={() => setRedatePlan({
-                visits: selectedVisits.map(({ id, visitedAt }) => ({ id, visitedAt: visitedAt || new Date().toISOString() })),
-                unvisitedCount: 0, repeatedCount: 0,
-              })}
+              onPress={() => setRedatePlan({ visits: toRedateVisits(selectedVisits), unvisitedCount: 0, repeatedCount: 0 })}
             />
           </View>
         </View>

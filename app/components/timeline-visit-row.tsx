@@ -57,6 +57,8 @@ export const TimelineVisitRow = React.memo(function TimelineVisitRow({
     <Pressable
       {...webRowProps}
       accessibilityHint={onLongPress && !selecting && !pendingSync ? 'Gedrückt halten, um mehrere Besuche auszuwählen' : undefined}
+      // Without a label, screen readers would also read the icon character.
+      accessibilityLabel={`${visit.stampNumber || '--'} ${visit.stampName}, ${formatVisitDate(visit.visitedAt)}${selecting && pendingSync ? ', wird noch übertragen' : ''}`}
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={{ disabled, ...(selecting ? { checked: selected } : {}) }}
       aria-checked={selecting ? selected : undefined}
